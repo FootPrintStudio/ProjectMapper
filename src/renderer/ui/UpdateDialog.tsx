@@ -80,8 +80,8 @@ export function UpdateDialog() {
         )}
         {phase === 'downloaded' && (
           <p className="modal__hint">
-            The app will restart and replace this AppImage. If that fails, download the new
-            AppImage from GitHub and replace it manually.
+            The app will restart and install the update. If that fails, download the new
+            release from GitHub and install it manually.
           </p>
         )}
         <div className="modal__actions">

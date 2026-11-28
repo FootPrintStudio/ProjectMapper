@@ -4,9 +4,11 @@ Local-first project management for Linux (and cross-platform): **roadmap grid**,
 
 Built with Electron, React, TypeScript, and [@dnd-kit](https://dndkit.com/).
 
-## Download (Linux)
+## Download
 
-Grab the latest `ProjectMapper-<version>.AppImage` from [GitHub Releases](https://github.com/FootPrintStudio/ProjectMapper/releases):
+Grab the latest build from [GitHub Releases](https://github.com/FootPrintStudio/ProjectMapper/releases).
+
+**Linux:** `ProjectMapper-<version>.AppImage`
 
 ```bash
 chmod +x ProjectMapper-*.AppImage
@@ -15,9 +17,11 @@ chmod +x ProjectMapper-*.AppImage
 
 If your system lacks FUSE, run it with `--appimage-extract-and-run`.
 
+**Windows:** `ProjectMapper-<version>-Setup.exe`. The installer is unsigned, so Windows SmartScreen may ask you to choose **More info → Run anyway**.
+
 ### Updating
 
-The **Update** button sits in the top menu bar, right next to **Task**. It opens a dialog to check for, download, and install new releases. A `●` appears on the button when an update is available, and the app also checks quietly shortly after launch. Updates only work in the installed AppImage (not `npm run dev`). To replace the AppImage manually, download the new release from GitHub.
+The **Update** button sits in the top menu bar, right next to **Task**. It opens a dialog to check for, download, and install new releases. A `●` appears on the button when an update is available, and the app also checks quietly shortly after launch. Updates only work in an installed build (not `npm run dev`). To update manually, download the new release from GitHub.
 
 ## Requirements
 
@@ -89,12 +93,12 @@ Edit `project-mapper.desktop` if your install path differs.
 npm run dist
 ```
 
-Builds `dist/ProjectMapper-<version>.AppImage` (plus `latest-linux.yml`, which the in-app updater reads) via electron-builder.
+`npm run dist` builds `dist/ProjectMapper-<version>.AppImage` (plus `latest-linux.yml`). `npm run dist:win` builds `dist/ProjectMapper-<version>-Setup.exe` (plus `latest.yml`). The in-app updater reads the feed that matches the operating system.
 
 To publish a release:
 
 1. Bump `version` in `package.json` and commit to `main`.
 2. Tag and push: `git tag v1.0.1 && git push origin v1.0.1`.
-3. GitHub Actions ([release.yml](.github/workflows/release.yml)) builds the AppImage and attaches it and `latest-linux.yml` to the release.
+3. GitHub Actions ([release.yml](.github/workflows/release.yml)) builds the Linux AppImage and the Windows installer and attaches both, with their update feeds, to the release.
 
 Installed apps then see the new version via **Update**.
