@@ -583,6 +583,58 @@ export function moveTaskKanban(
   return updateTask(project, taskId, { kanban_column_id: columnId, kanban_order: order })
 }
 
+/**
+ * Move a task to `index` within a kanban column (index is relative to the column's
+ * tasks excluding the moved task). Renumbers kanban_order in the affected columns so
+ * orders stay contiguous. Returns the same project object when nothing changes.
+ */
+export function moveTaskToKanbanPosition(
+  project: ProjectFile,
+  taskId: string,
+  columnId: string,
+  index: number
+): ProjectFile {
+  const task = project.tasks.find((t) => t.id === taskId)
+  if (!task || !project.kanban_columns.some((c) => c.id === columnId)) return project
+
+  const fromColId = task.kanban_column_id
+  const original = getTasksInKanbanColumn(project, columnId)
+  const target = original.filter((t) => t.id !== taskId)
+  const at = clamp(index, 0, target.length)
+
+  if (fromColId === columnId && original.findIndex((t) => t.id === taskId) === at) {
+    return project
+  }
+
+  target.splice(at, 0, task)
+  const orderMap = new Map(target.map((t, i) => [t.id, i]))
+  const sourceMap =
+    fromColId !== columnId
+      ? new Map(
+          getTasksInKanbanColumn(project, fromColId)
+            .filter((t) => t.id !== taskId)
+            .map((t, i) => [t.id, i])
+        )
+      : null
+  const stamp = now()
+
+  return {
+    ...project,
+    tasks: project.tasks.map((t) => {
+      if (t.id === taskId) {
+        return {
+          ...t,
+          kanban_column_id: columnId,
+          kanban_order: orderMap.get(t.id) ?? 0,
+          updated_at: stamp
+        }
+      }
+      const ord = orderMap.get(t.id) ?? sourceMap?.get(t.id)
+      return ord !== undefined && ord !== t.kanban_order ? { ...t, kanban_order: ord } : t
+    })
+  }
+}
+
 export function nextRoadmapOrderInCell(
   project: ProjectFile,
   rowId: string,

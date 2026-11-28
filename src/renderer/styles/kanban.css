@@ -164,6 +164,15 @@
   cursor: grabbing;
   width: 360px;
   box-shadow: var(--shadow);
+  transition: opacity 0.12s ease, outline-color 0.12s ease;
+}
+
+/* Pointer is not over a valid drop target: releasing here changes nothing. */
+.drag-overlay-card--no-drop {
+  cursor: not-allowed;
+  opacity: 0.55;
+  outline: 2px dashed var(--danger);
+  outline-offset: 2px;
 }
 
 .kanban-card__layout {

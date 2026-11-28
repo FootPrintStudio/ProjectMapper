@@ -10,9 +10,10 @@ import {
 } from '../../../shared/projectModel'
 import { HeaderSummary } from '../../components/HeaderSummary'
 import { useProjectStore } from '../../store/projectStore'
-import type { KanbanColDragData } from '../../dnd/types'
+import type { KanbanColDragData, KanbanDropData } from '../../dnd/types'
 import { kanbanColumnDomId } from '../../lib/navigation'
 import { kanbanTaskDragId } from '../../dnd/taskDragId'
+import { useTabActive } from '../../dnd/useTabActive'
 import { TaskCard } from '../../components/TaskCard'
 import { ContextMenu } from '../../ui/ContextMenu'
 import { KanbanColumnColorModal } from '../../ui/KanbanColumnColorModal'
@@ -31,10 +32,12 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
   const setReopenKanbanColumn = useProjectStore((s) => s.setReopenKanbanColumn)
   const project = useProjectStore((s) => s.project)
 
+  const tabActive = useTabActive('kanban')
   const dragData: KanbanColDragData = { kind: 'kanban-col', colId: column.id }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `kcol-${column.id}`,
-    data: dragData
+    data: dragData,
+    disabled: !tabActive
   })
 
   const wrapStyle: CSSProperties = {
@@ -166,9 +169,12 @@ export function KanbanColumnView({ column, tasks }: KanbanColumnProps) {
   const addTaskInKanbanColumn = useProjectStore((s) => s.addTaskInKanbanColumn)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
+  const tabActive = useTabActive('kanban')
+  const dropData: KanbanDropData = { kind: 'kanban-drop', columnId: column.id, tab: 'kanban' }
   const { setNodeRef, isOver } = useDroppable({
     id: `kcol-drop-${column.id}`,
-    data: { type: 'kanban-column', columnId: column.id }
+    data: dropData,
+    disabled: !tabActive
   })
 
   const taskIds = tasks.map((t) => kanbanTaskDragId(t.id))

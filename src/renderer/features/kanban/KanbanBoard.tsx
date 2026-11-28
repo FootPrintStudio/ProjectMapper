@@ -42,7 +42,7 @@ export function KanbanBoard() {
           ))}
         </div>
       </SortableContext>
-      <UnplacedTasksZone />
+      <UnplacedTasksZone view="kanban" />
     </div>
   )
 }

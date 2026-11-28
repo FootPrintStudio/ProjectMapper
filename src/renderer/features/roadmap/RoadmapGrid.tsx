@@ -18,8 +18,10 @@ import { requestConfirm } from '../../store/confirmStore'
 import { useProjectStore } from '../../store/projectStore'
 import { HeaderSummary } from '../../components/HeaderSummary'
 import { RoadmapLabelModal, type ColumnEditResult, type RowEditResult } from '../../ui/RoadmapLabelModal'
-import type { RoadmapColDragData, RoadmapRowDragData } from '../../dnd/types'
+import type { RoadmapCellDropData, RoadmapColDragData, RoadmapRowDragData } from '../../dnd/types'
+import { useTabActive } from '../../dnd/useTabActive'
 import { TaskCard } from '../../components/TaskCard'
+import { UnplacedTasksZone } from '../../components/UnplacedTasksZone'
 import { ContextMenu } from '../../ui/ContextMenu'
 import { roadmapCellDomId } from '../../lib/navigation'
 import { useRoadmapNavHighlightScroll } from '../../lib/useNavHighlightScroll'
@@ -34,9 +36,12 @@ function RoadmapCell({ rowId, colId }: { rowId: string; colId: string }) {
   const addTaskInRoadmapCell = useProjectStore((s) => s.addTaskInRoadmapCell)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
+  const tabActive = useTabActive('roadmap')
+  const dropData: RoadmapCellDropData = { kind: 'roadmap-cell', rowId, colId, tab: 'roadmap' }
   const { setNodeRef, isOver } = useDroppable({
     id: `cell-${rowId}-${colId}`,
-    data: { type: 'roadmap-cell', rowId, colId }
+    data: dropData,
+    disabled: !tabActive
   })
 
   const hue = row?.hue ?? 210
@@ -113,10 +118,12 @@ function ColHeader({
   const removeRoadmapColumn = useProjectStore((s) => s.removeRoadmapColumn)
   const project = useProjectStore((s) => s.project)
 
+  const tabActive = useTabActive('roadmap')
   const dragData: RoadmapColDragData = { kind: 'roadmap-col', colId }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `rcol-${colId}`,
-    data: dragData
+    data: dragData,
+    disabled: !tabActive
   })
 
   const columnComplete = isRoadmapColumnComplete(project, colId)
@@ -222,10 +229,12 @@ function RowHeader({
   const removeRoadmapRow = useProjectStore((s) => s.removeRoadmapRow)
   const project = useProjectStore((s) => s.project)
 
+  const tabActive = useTabActive('roadmap')
   const dragData: RoadmapRowDragData = { kind: 'roadmap-row', rowId }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: `rrow-${rowId}`,
-    data: dragData
+    data: dragData,
+    disabled: !tabActive
   })
 
   const sortableStyle: CSSProperties = {
@@ -408,6 +417,7 @@ export function RoadmapGrid() {
           ))}
         </div>
       </div>
+      <UnplacedTasksZone view="roadmap" />
     </div>
   )
 }

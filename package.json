@@ -16,7 +16,8 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
     "dist": "npm run build && electron-builder --linux AppImage",
-    "dist:publish": "npm run build && electron-builder --linux AppImage --publish always"
+    "dist:publish": "npm run build && electron-builder --linux AppImage --publish always",
+    "test": "vitest run"
   },
   "dependencies": {
     "@codemirror/lang-markdown": "^6.3.2",
@@ -43,7 +44,8 @@
     "electron-builder": "^25.1.8",
     "electron-vite": "^3.0.0",
     "typescript": "^5.8.2",
-    "vite": "^6.2.0"
+    "vite": "^6.2.0",
+    "vitest": "^2.1.9"
   },
   "build": {
     "appId": "com.projectmapper.app",

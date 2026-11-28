@@ -58,6 +58,8 @@ interface ProjectState {
 
   setProject: (project: ProjectFile, filePath?: string | null) => void
   markClean: () => void
+  /** Replace the project with an already-computed next state (single store update). */
+  commitProject: (project: ProjectFile) => void
   setActiveTab: (tab: ActiveTab) => void
   selectTask: (taskId: string | null) => void
   setSidePanelWidth: (width: number) => void
@@ -161,6 +163,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       undoToast: null
     }),
   markClean: () => set({ dirty: false }),
+  commitProject: (project) => set({ project, dirty: true }),
   setActiveTab: (tab) => {
     localStorage.setItem('pm-active-tab', tab)
     set({ activeTab: tab })
