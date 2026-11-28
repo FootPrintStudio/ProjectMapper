@@ -112,6 +112,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 600,
     show: false,
+    icon: isDev ? join(app.getAppPath(), 'build/icon.png') : join(process.resourcesPath, 'icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -370,6 +371,8 @@ app.whenReady().then(async () => {
     }
   })
 })
+
+app.on('will-quit', () => stopDesktopThemeMonitor())
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

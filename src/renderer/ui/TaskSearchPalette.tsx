@@ -44,6 +44,15 @@ export function TaskSearchPalette() {
     (taskId: string) => {
       selectTask(taskId)
       closeSearch()
+      // Bring the card into view on whichever tab is showing.
+      requestAnimationFrame(() => {
+        const view = document.querySelector('.main-content > div:not(.main-content--hidden)')
+        const card = view?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(taskId)}"]`)
+        if (!card) return
+        card.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+        card.classList.add('nav-flash')
+        window.setTimeout(() => card.classList.remove('nav-flash'), 1200)
+      })
     },
     [selectTask, closeSearch]
   )

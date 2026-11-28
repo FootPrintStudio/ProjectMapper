@@ -1,6 +1,6 @@
 {
   "name": "project-mapper",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Local-first project management: roadmap, kanban, and task scratchpad",
   "author": "FootPrintStudio",
   "license": "UNLICENSED",
@@ -68,6 +68,12 @@
     "files": [
       "out/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      }
     ]
   }
 }

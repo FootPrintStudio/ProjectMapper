@@ -1,16 +1,18 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import CodeMirror from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { EditorView } from '@codemirror/view'
 import { scratchpadBasicSetup, scratchpadEditorTheme } from '../../lib/scratchpadEditorTheme'
 import { formatTaskUpdatedAt } from '../../lib/formatDate'
 import { maybePromptCompleteFromChecklist } from '../../lib/scratchpadCompletePrompt'
+import { isScratchpadChecklistFullyChecked } from '../../lib/taskLists'
 import {
   readBoolPref,
   SCRATCHPAD_COMPLETE_PROMPT_KEY,
   SCRATCHPAD_SPLIT_KEY,
   writeBoolPref
 } from '../../lib/scratchpadPreferences'
+import { requestConfirm, useConfirmStore } from '../../store/confirmStore'
 import { useProjectStore } from '../../store/projectStore'
 import { ScratchpadPreview } from './ScratchpadPreview'
 
@@ -20,7 +22,6 @@ interface ScratchpadProps {
 
 export function Scratchpad({ taskId }: ScratchpadProps) {
   const task = useProjectStore((s) => s.project.tasks.find((t) => t.id === taskId))
-  const updateTask = useProjectStore((s) => s.updateTask)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(task?.scratchpad ?? '')
   const [splitPreview, setSplitPreview] = useState(() =>
@@ -30,10 +31,34 @@ export function Scratchpad({ taskId }: ScratchpadProps) {
     readBoolPref(SCRATCHPAD_COMPLETE_PROMPT_KEY, true)
   )
 
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const editingRef = useRef(editing)
+  editingRef.current = editing
+  /** Scratchpad text when editing began; Cancel restores it. */
+  const baselineRef = useRef(task?.scratchpad ?? '')
+
+  /** Write text to the task. Returns true when it actually changed. */
+  const commit = useCallback(
+    (text: string): boolean => {
+      const state = useProjectStore.getState()
+      const current = state.project.tasks.find((t) => t.id === taskId)
+      if (!current || current.scratchpad === text) return false
+      state.updateTask(taskId, { scratchpad: text })
+      return true
+    },
+    [taskId]
+  )
+
+  // Switching tasks or closing the panel: flush anything typed since the last auto-commit.
   useEffect(() => {
-    setDraft(task?.scratchpad ?? '')
+    const current = useProjectStore.getState().project.tasks.find((t) => t.id === taskId)
+    setDraft(current?.scratchpad ?? '')
     setEditing(false)
-  }, [taskId])
+    return () => {
+      if (editingRef.current) commit(draftRef.current)
+    }
+  }, [taskId, commit])
 
   useEffect(() => {
     if (!editing) {
@@ -41,47 +66,62 @@ export function Scratchpad({ taskId }: ScratchpadProps) {
     }
   }, [task?.scratchpad, editing])
 
-  const applyScratchpad = useCallback(
-    (markdown: string, promptComplete = true) => {
-      if (!task || markdown === task.scratchpad) {
-        if (promptComplete) void maybePromptCompleteFromChecklist(taskId, markdown)
-        return
-      }
-      updateTask(taskId, { scratchpad: markdown })
-      setDraft(markdown)
-      if (promptComplete) void maybePromptCompleteFromChecklist(taskId, markdown)
-    },
-    [task, taskId, updateTask]
-  )
+  const startEditing = () => {
+    baselineRef.current = task?.scratchpad ?? ''
+    setEditing(true)
+  }
 
-  const persistDraft = useCallback(() => {
-    applyScratchpad(draft)
-  }, [applyScratchpad, draft])
+  /** Ask to complete the task only when the checklist *becomes* fully checked. */
+  const promptIfCompleted = useCallback(
+    (before: string, after: string) => {
+      if (!isScratchpadChecklistFullyChecked(before) && isScratchpadChecklistFullyChecked(after)) {
+        void maybePromptCompleteFromChecklist(taskId, after)
+      }
+    },
+    [taskId]
+  )
 
   const saveAndClose = useCallback(() => {
-    persistDraft()
+    commit(draftRef.current)
     setEditing(false)
-  }, [persistDraft])
+    promptIfCompleted(baselineRef.current, draftRef.current)
+  }, [commit, promptIfCompleted])
+
+  const cancelEditing = useCallback(async () => {
+    if (draftRef.current !== baselineRef.current) {
+      const ok = await requestConfirm('Discard your scratchpad edits?')
+      if (!ok) return
+    }
+    commit(baselineRef.current)
+    setDraft(baselineRef.current)
+    setEditing(false)
+  }, [commit])
 
   const handlePreviewChange = useCallback(
-    (markdown: string) => {
-      applyScratchpad(markdown)
+    (text: string) => {
+      const before = useProjectStore.getState().project.tasks.find((t) => t.id === taskId)?.scratchpad ?? ''
+      commit(text)
+      if (editingRef.current) setDraft(text)
+      promptIfCompleted(before, text)
     },
-    [applyScratchpad]
+    [commit, promptIfCompleted, taskId]
   )
 
+  // Edits are auto-committed (so autosave and crash recovery see them) but never prompt.
   useEffect(() => {
     if (!editing) return
-    const t = setTimeout(persistDraft, 500)
+    const t = setTimeout(() => commit(draft), 500)
     return () => clearTimeout(t)
-  }, [draft, editing, persistDraft])
+  }, [draft, editing, commit])
 
   useEffect(() => {
     if (!editing) return
     const onKey = (e: KeyboardEvent) => {
+      if (useConfirmStore.getState().open) return
+      // Escape keeps your work (same as Done); use Cancel to discard edits.
       if (e.key === 'Escape') {
-        setDraft(task?.scratchpad ?? '')
-        setEditing(false)
+        e.preventDefault()
+        saveAndClose()
       }
       if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
         e.preventDefault()
@@ -90,7 +130,7 @@ export function Scratchpad({ taskId }: ScratchpadProps) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [editing, saveAndClose, task?.scratchpad])
+  }, [editing, saveAndClose])
 
   const toggleSplitPreview = () => {
     setSplitPreview((prev) => {
@@ -147,21 +187,19 @@ export function Scratchpad({ taskId }: ScratchpadProps) {
           {editing ? (
             <>
               <button type="button" className="btn btn--primary" onClick={saveAndClose}>
-                Done (Ctrl+Enter)
+                Done (Ctrl+Enter / Esc)
               </button>
               <button
                 type="button"
                 className="btn"
-                onClick={() => {
-                  setDraft(task.scratchpad)
-                  setEditing(false)
-                }}
+                title="Discard everything typed since you started editing"
+                onClick={() => void cancelEditing()}
               >
                 Cancel
               </button>
             </>
           ) : (
-            <button type="button" className="btn" onClick={() => setEditing(true)}>
+            <button type="button" className="btn" onClick={startEditing}>
               Edit
             </button>
           )}

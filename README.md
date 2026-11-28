@@ -44,11 +44,13 @@ Projects save as `*.projectmapper.json` under `~/Documents/ProjectMapper/` by de
 ## Usage
 
 - **Tabs**: Switch between **Roadmap** and **Kanban** (Roadmap is the default tab).
-- **Side panel**: Select a task to edit metadata and the markdown scratchpad (preview by default, **Edit** to change; **Ctrl+Enter** saves, **Escape** cancels). Use **Focus scratchpad** to hide metadata and expand the editor.
+- **Side panel**: Select a task to edit metadata and the markdown scratchpad (preview by default, **Edit** to change; **Ctrl+Enter** or **Escape** keeps your edits, **Cancel** discards them). Use **Focus scratchpad** to hide metadata and expand the editor.
 - **Roadmap**: Columns = sprints/versions/milestones; rows = focus areas. Sticky headers stay visible while scrolling. Drop tasks onto cells to place them; drop on the unplaced zone (Kanban tab) to clear placement.
 - **Kanban**: Custom columns; one column can be marked **Complete** (radio). Drag cards between columns; incomplete blockers warn when moving to Complete. Pin a **reopen column** (↩) for tasks marked incomplete.
 - **Scratchpad**: GFM task lists with live checkbox toggling in preview; optional split edit/preview; **Ask when done** prompts to complete the task when all checklist items are checked.
 - **Auto-save**: When a project file path is set, changes save automatically after ~2.5s. The toolbar shows **Saving…**, **Saved**, or **Save failed**.
+- **Drag and drop**: cards reorder within a column or roadmap cell and move between columns or cells. The "Not on roadmap" tray appears on both tabs: drag a card from it onto a roadmap cell to place it, or drop a placed card on the tray to remove it. Releasing over empty space never changes anything. Drop a `.projectmapper.json` file on the window to open it.
+- **Safety**: closing, quitting or restarting for an update asks to Save / Discard / Cancel when there is unsaved work. Unsaved work is also kept as a recovery copy and offered back after a crash.
 - **Files**: **Ctrl+N** new, **Ctrl+O** open, **File → Open Recent**, **Ctrl+S** save, **Ctrl+Shift+S** save as, **Ctrl+Q** quit.
 
 ### Keyboard shortcuts
@@ -61,8 +63,16 @@ Projects save as `*.projectmapper.json` under `~/Documents/ProjectMapper/` by de
 | Ctrl/Cmd+2 | Kanban tab |
 | Escape | Close side panel (when not typing) |
 | Delete / Backspace | Delete selected task (confirm) |
-| Ctrl/Cmd+Z | Undo last destructive action |
-| Ctrl/Cmd+Enter | Save scratchpad (edit mode) |
+| Ctrl/Cmd+Z | Undo (multi-step; asks first if other edits happened since) |
+| Ctrl/Cmd+Enter / Escape | Finish scratchpad edit (keeps changes) |
+
+## Tests
+
+```bash
+npm test
+```
+
+Unit tests cover the project model, drop resolution, checklist parsing and atomic file saving.
 
 ## Desktop shortcut (Linux)
 

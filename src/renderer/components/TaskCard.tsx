@@ -72,6 +72,7 @@ export function TaskCard({ task, source = 'kanban', surface }: TaskCardProps) {
       <div
         ref={setNodeRef}
         style={style}
+        data-task-id={task.id}
         className={`kanban-card ${complete ? 'kanban-card--complete' : ''} ${selectedTaskId === task.id ? 'selected' : ''} ${isDragging ? 'is-dragging' : ''}`}
         onClick={() => selectTask(task.id)}
         onContextMenu={onContextMenu}

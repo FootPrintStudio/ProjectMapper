@@ -18,10 +18,11 @@ interface TaskMetaProps {
 }
 
 function parseTagsInput(raw: string): string[] {
-  return raw
+  const tags = raw
     .split(',')
     .map((t) => t.trim())
     .filter(Boolean)
+  return tags.filter((t, i) => tags.indexOf(t) === i)
 }
 
 export function TaskMeta({ taskId }: TaskMetaProps) {
