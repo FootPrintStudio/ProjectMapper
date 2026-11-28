@@ -1,0 +1,70 @@
+{
+  "name": "project-mapper",
+  "version": "1.0.0",
+  "description": "Local-first project management: roadmap, kanban, and task scratchpad",
+  "author": "FootPrintStudio",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/FootPrintStudio/ProjectMapper",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/FootPrintStudio/ProjectMapper.git"
+  },
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json",
+    "dist": "npm run build && electron-builder --linux AppImage",
+    "dist:publish": "npm run build && electron-builder --linux AppImage --publish always"
+  },
+  "dependencies": {
+    "@codemirror/lang-markdown": "^6.3.2",
+    "@codemirror/view": "^6.36.4",
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@uiw/react-codemirror": "^4.23.8",
+    "dompurify": "^3.2.4",
+    "electron-updater": "^6.8.11",
+    "marked": "^15.0.7",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "uuid": "^11.1.0",
+    "zustand": "^5.0.3"
+  },
+  "devDependencies": {
+    "@types/dompurify": "^3.2.0",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@types/uuid": "^10.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^3.0.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
+  },
+  "build": {
+    "appId": "com.projectmapper.app",
+    "productName": "ProjectMapper",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "FootPrintStudio",
+        "repo": "ProjectMapper"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office",
+      "artifactName": "ProjectMapper-${version}.${ext}"
+    },
+    "files": [
+      "out/**/*",
+      "package.json"
+    ]
+  }
+}

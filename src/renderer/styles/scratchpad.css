@@ -1,0 +1,336 @@
+.task-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+.task-meta {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  overflow-y: auto;
+  flex-shrink: 0;
+  max-height: 45%;
+}
+
+.task-meta .field {
+  margin-bottom: var(--space-2);
+}
+
+.task-meta__row {
+  display: flex;
+  gap: var(--gap);
+}
+
+.task-meta__row > .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-meta__blocker-search {
+  margin-bottom: 6px;
+}
+
+.task-meta__blocker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 10rem;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+
+.task-meta__blocker-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  width: 100%;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+  color: var(--text);
+  box-sizing: border-box;
+}
+
+.task-meta__blocker-row:last-child {
+  border-bottom: none;
+}
+
+.task-meta__blocker-title {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-meta__blocker-check {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.task-meta__blocker-empty {
+  padding: 10px 8px;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.task-meta__blockers-warn {
+  margin-top: 6px;
+  font-size: var(--text-sm);
+  color: var(--priority-critical);
+}
+
+.task-meta__roadmap-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--gap);
+}
+
+.task-meta__roadmap-row .field {
+  flex: 1;
+  min-width: 120px;
+}
+
+.task-meta__remove-roadmap {
+  white-space: nowrap;
+  margin-bottom: 2px;
+}
+
+.task-meta__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  margin-top: var(--space-1);
+}
+
+.task-meta__checklist {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.task-meta__due--overdue .field__label,
+.task-meta__due--overdue .field__control {
+  color: var(--priority-critical);
+}
+
+.task-meta__due--soon .field__label,
+.task-meta__due--soon .field__control {
+  color: var(--warning);
+}
+
+.scratchpad {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.scratchpad__body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-4);
+  min-height: 0;
+}
+
+.scratchpad__body--split {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.scratchpad__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-3);
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.scratchpad__split > .scratchpad__editor,
+.scratchpad__split > .scratchpad__preview-pane {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.scratchpad__split > .scratchpad__editor {
+  display: flex;
+  flex-direction: column;
+}
+
+.scratchpad__split > .scratchpad__editor .cm-editor {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+
+.scratchpad__split > .scratchpad__editor .cm-scroller {
+  overflow: auto;
+}
+
+.scratchpad__preview-pane {
+  overflow: auto;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  background: var(--bg-elevated);
+}
+
+.scratchpad__preview-pane .scratchpad__preview {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.task-panel--focus .scratchpad {
+  flex: 1;
+}
+
+.task-panel--focus .scratchpad__body,
+.task-panel--focus .scratchpad__split,
+.task-panel--focus .scratchpad__editor {
+  min-height: 0;
+}
+
+.scratchpad__preview,
+.markdown-body {
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.scratchpad__preview h1,
+.scratchpad__preview h2,
+.scratchpad__preview h3,
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3 {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+}
+
+.scratchpad__preview p,
+.markdown-body p {
+  margin: 0.5em 0;
+}
+
+.scratchpad__preview ul,
+.scratchpad__preview ol,
+.markdown-body ul,
+.markdown-body ol {
+  margin: 0.5em 0;
+  padding-left: 1.5em;
+}
+
+.scratchpad__preview li,
+.markdown-body li {
+  margin: 0.25em 0;
+}
+
+.scratchpad__preview > ul:has(> li.task-list-item),
+.scratchpad__preview > ol:has(> li.task-list-item),
+.markdown-body > ul:has(> li.task-list-item),
+.markdown-body > ol:has(> li.task-list-item) {
+  list-style: none;
+  padding-left: 0;
+}
+
+.markdown-body .task-list-item {
+  list-style: none;
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.markdown-body .task-list-item-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+}
+
+.markdown-body .task-list-item-row > input[type='checkbox'] {
+  flex-shrink: 0;
+  margin-top: 0.25em;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.markdown-body .task-list-item-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.markdown-body .task-list-item-content > p {
+  margin: 0;
+}
+
+.markdown-body .task-list-item > ul,
+.markdown-body .task-list-item > ol {
+  margin-top: 0.35em;
+  padding-left: 1.5em;
+}
+
+.scratchpad__preview pre,
+.markdown-body pre {
+  background: var(--bg-muted);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  overflow-x: auto;
+}
+
+.scratchpad__preview code,
+.markdown-body code {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.scratchpad__editor .cm-editor {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+}
+
+.scratchpad__editor .cm-scroller {
+  font-family: ui-monospace, monospace;
+  font-size: 13px;
+}
+
+.scratchpad__editor .cm-editor .cm-content,
+.scratchpad__editor .cm-editor .cm-line {
+  color: var(--text) !important;
+}
+
+.scratchpad__editor .cm-editor .cm-line * {
+  color: inherit !important;
+}
+
+.scratchpad__editor {
+  flex: 1;
+  min-height: 200px;
+}
+
+.scratchpad__editor .cm-editor {
+  height: 100%;
+  min-height: 200px;
+}
+
+.side-panel-empty {
+  padding: 24px;
+  color: var(--text-muted);
+  text-align: center;
+}

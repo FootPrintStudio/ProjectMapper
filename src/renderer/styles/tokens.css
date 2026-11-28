@@ -1,0 +1,156 @@
+:root {
+  /* Layout — ProjectMapper */
+  --space-1: 4px;
+  --space-2: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --gap: var(--space-2);
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 15px;
+  --font-medium: 500;
+  --font-semibold: 600;
+  --toolbar-h: 48px;
+  --tab-h: 40px;
+  --row-header-w: 160px;
+  --col-header-h: 72px;
+  --cell-w: 300px;
+  --cell-min-h: 120px;
+  --kanban-col-w: 420px;
+
+  /* Fallback Mint-Y light until desktop theme IPC applies */
+  color-scheme: light;
+
+  --font-display: 'Ubuntu', Cantarell, 'Noto Sans', 'DejaVu Sans', sans-serif;
+  --font-serif: var(--font-display);
+  --font-sans: var(--font-display);
+  --font-mono: ui-monospace, 'Ubuntu Mono', 'Liberation Mono', Menlo, monospace;
+  --font: var(--font-sans);
+  --font-ui-size: 10pt;
+
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --radius-full: 9999px;
+  --radius: var(--radius-md);
+
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.12);
+  --shadow-md: 0 4px 12px rgb(0 0 0 / 0.14);
+  --shadow-lg: 0 8px 20px rgb(0 0 0 / 0.18);
+  --shadow: var(--shadow-sm);
+  --shadow-card: none;
+  --shadow-dropdown: var(--shadow-md);
+  --shadow-hud: var(--shadow-dropdown);
+
+  --color-bg: #f8f8f9;
+  --color-bg-subtle: #e8e8ea;
+  --color-surface: #f8f8f9;
+  --color-surface-raised: #ffffff;
+  --color-surface-overlay: #ffffff;
+
+  --color-text: #303030;
+  --color-text-muted: #5c5c5c;
+  --color-text-subtle: #5c5c5c;
+  --color-text-inverse: #ffffff;
+
+  --color-border: #c8c8ce;
+  --color-border-strong: #a8a8ae;
+  --color-border-focus: #35a854;
+
+  --color-accent: #35a854;
+  --color-accent-hover: #35a854;
+  --color-accent-subtle: color-mix(in srgb, #35a854 18%, transparent);
+  --color-accent-text: #ffffff;
+  --color-accent-gold: #35a854;
+  --color-accent-pale: color-mix(in srgb, #35a854 35%, #ffffff);
+  --color-accent-deep: #35a854;
+  --color-accent-ember: #35a854;
+
+  --color-success: #73d216;
+  --color-warning: #f27835;
+  --color-error: #fc4138;
+  --color-success-bg: rgb(115 210 22 / 0.12);
+  --color-warning-bg: rgb(242 120 53 / 0.12);
+  --color-error-bg: rgb(252 65 56 / 0.12);
+
+  --color-link: var(--color-accent);
+  --color-link-hover: var(--color-accent);
+
+  --scrollbar-track: var(--color-bg-subtle);
+  --scrollbar-track-border: var(--color-border);
+  --scrollbar-thumb: color-mix(in srgb, var(--color-accent) 35%, var(--color-border));
+  --scrollbar-thumb-hover: color-mix(in srgb, var(--color-accent) 55%, var(--color-border));
+  --scrollbar-thumb-border: transparent;
+
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%235c5c5c' stroke-width='1.2' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+
+  --bg: var(--color-bg);
+  --bg-elevated: var(--color-surface-raised);
+  --bg-panel: var(--color-surface);
+  --bg-muted: var(--color-bg-subtle);
+  --surface: var(--color-surface);
+  --border: var(--color-border);
+  --border-dashed: var(--color-border);
+  --border-strong: var(--color-border-strong);
+  --text: var(--color-text);
+  --text-muted: var(--color-text-muted);
+  --accent: var(--color-accent);
+  --accent-hover: var(--color-accent-hover);
+  --accent-muted: var(--color-accent-subtle);
+  --accent-subtle: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  --accent-subtle-bg: var(--color-accent-subtle);
+  --chip-bg: var(--color-surface-raised);
+  --danger: var(--color-error);
+  --danger-muted: var(--color-error-bg);
+  --success: var(--color-success);
+  --success-hover: var(--color-success);
+  --success-muted: var(--color-success-bg);
+  --warning: var(--color-warning);
+  --warning-muted: var(--color-warning-bg);
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--color-accent) 45%, transparent);
+  --header-icon-hover-bg: color-mix(in srgb, var(--color-accent) 12%, transparent);
+
+  --priority-low: var(--color-text-muted);
+  --priority-medium: var(--color-accent);
+  --priority-high: var(--color-warning);
+  --priority-critical: var(--color-error);
+
+  --surface-complete-overlay: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --surface-complete-border: var(--color-border);
+  --surface-complete-header-border: var(--color-border);
+}
+
+[data-theme='mint'][data-scheme='dark'] {
+  color-scheme: dark;
+  --shadow-sm: 0 1px 3px rgb(0 0 0 / 0.45);
+  --shadow-md: 0 6px 18px rgb(0 0 0 / 0.5);
+  --shadow-lg: 0 10px 28px rgb(0 0 0 / 0.55);
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='none' stroke='%23a7a7ab' stroke-width='1.2' d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E");
+}
+
+[data-theme='mint'][data-mint-style='l'] {
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+}
+
+[data-theme='mint'][data-mint-style='y'],
+[data-theme='mint'][data-mint-style='other'] {
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+#root {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}

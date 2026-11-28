@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=ProjectMapper
+Comment=Local roadmap, kanban, and task scratchpad
+Exec=/usr/bin/npm run start --prefix /home/carl-heinz/Documents/Coding/ProjectMapper
+Icon=applications-office
+Terminal=false
+Type=Application
+Categories=Office;ProjectManagement;
+StartupWMClass=project-mapper
