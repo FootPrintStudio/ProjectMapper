@@ -59,7 +59,7 @@ export function AppDndProvider({ children }: { children: ReactNode }) {
     if (result.warning) {
       state.setBlockerWarning(result.warning)
     } else if (result.project) {
-      state.commitProject(result.project)
+      state.commitProject(result.project, 'Move')
     }
   }
 

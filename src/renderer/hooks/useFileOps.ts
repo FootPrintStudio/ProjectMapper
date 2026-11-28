@@ -1,37 +1,72 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createEmptyProject } from '../../shared/projectModel'
+import { createEmptyProject, parseProjectFile } from '../../shared/projectModel'
+import type { ProjectFile } from '../../shared/schema'
+import type { OpenOutcome } from '../../shared/ipcTypes'
 import { suggestedFileName, titleFromFilePath } from '../../shared/filePath'
 import { loadProjectFromData, useProjectStore } from '../store/projectStore'
 import { useSearchStore } from '../store/searchStore'
 import { useUpdateStore } from '../store/updateStore'
-import { requestConfirm } from '../store/confirmStore'
+import { requestChoice, requestNotice } from '../store/confirmStore'
+import { registerUnsavedGuard } from '../lib/unsavedGuard'
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
 const AUTO_SAVE_MS = 2500
 const SAVED_FADE_MS = 2000
+const RECOVERY_MS = 3000
 
-function projectWithTitleFromPath(
-  project: ReturnType<typeof useProjectStore.getState>['project'],
-  filePath: string
-) {
+let startupHandled = false
+
+function projectWithTitleFromPath(project: ProjectFile, filePath: string): ProjectFile {
   const title = titleFromFilePath(filePath)
   return title === project.title ? project : { ...project, title }
 }
 
-async function writeProjectToPath(
-  project: ReturnType<typeof useProjectStore.getState>['project'],
-  filePath: string
-): Promise<ReturnType<typeof useProjectStore.getState>['project']> {
-  const next = projectWithTitleFromPath(project, filePath)
-  await window.projectMapper.writeFile(filePath, next)
-  return next
+/** Show the result of an open attempt. Returns true when a project was loaded. */
+async function applyOpenOutcome(outcome: OpenOutcome): Promise<boolean> {
+  if (!outcome) return false
+  if (!outcome.ok) {
+    await requestNotice(outcome.error, 'Could not open file')
+    return false
+  }
+  try {
+    loadProjectFromData(outcome.data, outcome.filePath)
+    return true
+  } catch (err) {
+    await requestNotice(
+      `The file could not be read: ${err instanceof Error ? err.message : String(err)}`,
+      'Could not open file'
+    )
+    return false
+  }
 }
 
-async function confirmDiscardIfDirty(): Promise<boolean> {
-  const { dirty } = useProjectStore.getState()
-  if (!dirty) return true
-  return requestConfirm('Discard unsaved changes?')
+async function offerRecovery(): Promise<void> {
+  const recovery = await window.projectMapper.recovery.get()
+  if (!recovery) return
+  const when = new Date(recovery.savedAt)
+  const whenLabel = Number.isNaN(when.getTime()) ? 'a previous session' : when.toLocaleString()
+  const name = recovery.filePath ? ` for "${titleFromFilePath(recovery.filePath)}"` : ''
+  const choice = await requestChoice(
+    `Unsaved work${name} from ${whenLabel} was recovered after the app closed unexpectedly. Restore it?`,
+    [
+      { id: 'discard', label: 'Discard', variant: 'danger' },
+      { id: 'restore', label: 'Restore', variant: 'primary' }
+    ],
+    'Recover unsaved work'
+  )
+  if (choice === 'restore') {
+    try {
+      const project = parseProjectFile(recovery.data)
+      if (recovery.filePath) project.title = titleFromFilePath(recovery.filePath)
+      useProjectStore.getState().setProject(project, recovery.filePath)
+      useProjectStore.setState({ dirty: true })
+      return
+    } catch {
+      await requestNotice('The recovered data was damaged and could not be restored.')
+    }
+  }
+  await window.projectMapper.recovery.clear()
 }
 
 export function useFileOps() {
@@ -39,13 +74,14 @@ export function useFileOps() {
   const filePath = useProjectStore((s) => s.filePath)
   const dirty = useProjectStore((s) => s.dirty)
   const setProject = useProjectStore((s) => s.setProject)
-  const markClean = useProjectStore((s) => s.markClean)
   const addTask = useProjectStore((s) => s.addTask)
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const savingRef = useRef(false)
+  /** Saves are serialised so a manual save never silently no-ops behind an in-flight one. */
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve())
+  const wroteRecoveryRef = useRef(false)
 
   const clearSaveTimers = useCallback(() => {
     if (saveTimerRef.current) {
@@ -59,87 +95,107 @@ export function useFileOps() {
   }, [])
 
   const persistToFile = useCallback(
-    async (path: string, showStatus: boolean): Promise<boolean> => {
-      if (savingRef.current) return false
-      savingRef.current = true
-      if (showStatus) setSaveStatus('saving')
-      try {
-        const current = useProjectStore.getState().project
-        const next = await writeProjectToPath(current, path)
-        const state = useProjectStore.getState()
-        if (next !== state.project) {
-          state.setProject(next, path)
-        } else {
-          state.markClean()
-        }
-        if (showStatus) {
+    (path: string, interactive: boolean): Promise<boolean> => {
+      const run = async (): Promise<boolean> => {
+        setSaveStatus('saving')
+        // Write a snapshot, then only record path/title. Edits made while the write was in
+        // flight stay in the store and keep the project dirty (never overwritten by the snapshot).
+        const snapshot = useProjectStore.getState().project
+        try {
+          await window.projectMapper.writeFile(path, projectWithTitleFromPath(snapshot, path))
+          useProjectStore.getState().markSaved(snapshot, path)
           setSaveStatus('saved')
+          if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current)
           fadeTimerRef.current = setTimeout(() => setSaveStatus('idle'), SAVED_FADE_MS)
+          return true
+        } catch (err) {
+          setSaveStatus('error')
+          if (interactive) {
+            await requestNotice(
+              `The project could not be saved: ${err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(err)}`,
+              'Save failed'
+            )
+          }
+          return false
         }
-        return true
-      } catch {
-        if (showStatus) setSaveStatus('error')
-        return false
-      } finally {
-        savingRef.current = false
       }
+      const next = saveChainRef.current.then(run, run)
+      saveChainRef.current = next
+      return next
     },
     []
   )
 
-  const saveAs = useCallback(async () => {
+  const saveAs = useCallback(async (): Promise<boolean> => {
     clearSaveTimers()
+    const state = useProjectStore.getState()
     const suggested = suggestedFileName(
-      filePath ? titleFromFilePath(filePath) : project.title
+      state.filePath ? titleFromFilePath(state.filePath) : state.project.title
     )
     const path = await window.projectMapper.saveDialog(suggested)
-    if (!path) return
-    await persistToFile(path, true)
-  }, [project.title, filePath, clearSaveTimers, persistToFile])
+    if (!path) return false
+    return persistToFile(path, true)
+  }, [clearSaveTimers, persistToFile])
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (): Promise<boolean> => {
     clearSaveTimers()
-    if (!filePath) {
-      await saveAs()
-      return
-    }
-    await persistToFile(filePath, true)
-  }, [filePath, saveAs, clearSaveTimers, persistToFile])
+    const path = useProjectStore.getState().filePath
+    if (!path) return saveAs()
+    return persistToFile(path, true)
+  }, [saveAs, clearSaveTimers, persistToFile])
+
+  /** Save / Discard / Cancel when there is unsaved work. True = safe to continue. */
+  const resolveUnsaved = useCallback(async (): Promise<boolean> => {
+    if (!useProjectStore.getState().dirty) return true
+    const choice = await requestChoice(
+      'This project has unsaved changes.',
+      [
+        { id: 'cancel', label: 'Cancel' },
+        { id: 'discard', label: 'Discard changes', variant: 'danger' },
+        { id: 'save', label: 'Save', variant: 'primary' }
+      ],
+      'Unsaved changes'
+    )
+    if (choice === 'save') return save()
+    return choice === 'discard'
+  }, [save])
+
+  useEffect(() => {
+    registerUnsavedGuard(resolveUnsaved)
+    return () => registerUnsavedGuard(null)
+  }, [resolveUnsaved])
 
   const open = useCallback(async () => {
-    if (!(await confirmDiscardIfDirty())) return
+    if (!(await resolveUnsaved())) return
     clearSaveTimers()
     setSaveStatus('idle')
-    const result = await window.projectMapper.openDialog()
-    if (!result) return
-    loadProjectFromData(result.data, result.filePath)
-  }, [clearSaveTimers])
+    await applyOpenOutcome(await window.projectMapper.openDialog())
+  }, [clearSaveTimers, resolveUnsaved])
 
   const openPath = useCallback(
     async (path: string) => {
-      if (!(await confirmDiscardIfDirty())) return
+      if (!(await resolveUnsaved())) return
       clearSaveTimers()
       setSaveStatus('idle')
-      const result = await window.projectMapper.openPath(path)
-      if (!result) return
-      loadProjectFromData(result.data, result.filePath)
+      await applyOpenOutcome(await window.projectMapper.openPath(path))
     },
-    [clearSaveTimers]
+    [clearSaveTimers, resolveUnsaved]
   )
 
   const newProject = useCallback(async () => {
-    if (!(await confirmDiscardIfDirty())) return
+    if (!(await resolveUnsaved())) return
     clearSaveTimers()
     setSaveStatus('idle')
     setProject(createEmptyProject(), null)
-  }, [setProject, clearSaveTimers])
+  }, [setProject, clearSaveTimers, resolveUnsaved])
 
+  // Auto-save (only for projects that already have a file).
   useEffect(() => {
     if (!filePath || !dirty) return
 
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
     saveTimerRef.current = setTimeout(() => {
-      void persistToFile(filePath, true)
+      void persistToFile(filePath, false)
     }, AUTO_SAVE_MS)
 
     return () => {
@@ -149,6 +205,46 @@ export function useFileOps() {
       }
     }
   }, [project, filePath, dirty, persistToFile])
+
+  // Tell the main process whether closing would lose work.
+  useEffect(() => {
+    void window.projectMapper.setDirty(dirty)
+  }, [dirty])
+
+  // Crash recovery copy of unsaved work; removed again as soon as the project is clean.
+  useEffect(() => {
+    if (!dirty) {
+      if (wroteRecoveryRef.current) {
+        wroteRecoveryRef.current = false
+        void window.projectMapper.recovery.clear()
+      }
+      return
+    }
+    const t = setTimeout(() => {
+      wroteRecoveryRef.current = true
+      void window.projectMapper.recovery.write(filePath, project).catch(() => {})
+    }, RECOVERY_MS)
+    return () => clearTimeout(t)
+  }, [project, filePath, dirty])
+
+  // Window close / Quit: ask before losing unsaved work.
+  useEffect(() => {
+    let busy = false
+    return window.projectMapper.onRequestClose(() => {
+      if (busy) return
+      busy = true
+      void (async () => {
+        try {
+          if (await resolveUnsaved()) {
+            await window.projectMapper.recovery.clear()
+            await window.projectMapper.confirmClose()
+          }
+        } finally {
+          busy = false
+        }
+      })()
+    })
+  }, [resolveUnsaved])
 
   useEffect(() => {
     const unsub = window.projectMapper.onMenuAction((action, payload) => {
@@ -164,10 +260,36 @@ export function useFileOps() {
     return unsub
   }, [newProject, open, openPath, save, saveAs, addTask])
 
+  // Drop a project file onto the window to open it (and never let it navigate the window).
   useEffect(() => {
-    window.projectMapper.loadRecent().then((result) => {
-      if (result) loadProjectFromData(result.data, result.filePath)
-    })
+    const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'))
+    const onDragOver = (e: DragEvent) => {
+      if (hasFiles(e)) e.preventDefault()
+    }
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      const file = e.dataTransfer?.files[0]
+      const path = file ? window.projectMapper.getPathForFile(file) : ''
+      if (path.toLowerCase().endsWith('.json')) void openPath(path)
+      else void requestNotice('Drop a .projectmapper.json file to open it.', 'Cannot open file')
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('drop', onDrop)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('drop', onDrop)
+    }
+  }, [openPath])
+
+  // Startup: reopen the most recent project, then offer to restore crash-recovered work.
+  useEffect(() => {
+    if (startupHandled) return
+    startupHandled = true
+    void (async () => {
+      await applyOpenOutcome(await window.projectMapper.loadRecent())
+      await offerRecovery()
+    })()
   }, [])
 
   useEffect(() => () => clearSaveTimers(), [clearSaveTimers])

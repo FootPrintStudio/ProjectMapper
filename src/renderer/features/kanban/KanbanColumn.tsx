@@ -17,7 +17,7 @@ import { useTabActive } from '../../dnd/useTabActive'
 import { TaskCard } from '../../components/TaskCard'
 import { ContextMenu } from '../../ui/ContextMenu'
 import { KanbanColumnColorModal } from '../../ui/KanbanColumnColorModal'
-import { requestConfirm } from '../../store/confirmStore'
+import { requestConfirm, requestNotice } from '../../store/confirmStore'
 
 interface KanbanColumnProps {
   column: KanbanColumnType
@@ -123,6 +123,13 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
                   title="Remove column"
                   onClick={(e) => {
                     e.stopPropagation()
+                    if (column.is_complete) {
+                      void requestNotice(
+                        'The Complete column cannot be deleted. Mark another column as Complete first (the radio button in its header), then delete this one.',
+                        'Cannot delete column'
+                      )
+                      return
+                    }
                     void requestConfirm('Delete this kanban column?').then((ok) => {
                       if (ok) removeKanbanColumn(column.id)
                     })
@@ -138,6 +145,13 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
                   title="Remove column (moves tasks)"
                   onClick={(e) => {
                     e.stopPropagation()
+                    if (column.is_complete) {
+                      void requestNotice(
+                        'The Complete column cannot be deleted. Mark another column as Complete first (the radio button in its header), then delete this one.',
+                        'Cannot delete column'
+                      )
+                      return
+                    }
                     const other = project.kanban_columns.find((c) => c.id !== column.id)
                     if (!other) return
                     void requestConfirm(

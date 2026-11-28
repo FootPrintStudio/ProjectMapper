@@ -84,63 +84,92 @@ export function createEmptyProject(title = 'Untitled'): ProjectFile {
   }
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function str(v: unknown, fallback: string): string {
+  return typeof v === 'string' ? v : fallback
+}
+
+function strOrNull(v: unknown): string | null {
+  return typeof v === 'string' && v !== '' ? v : null
+}
+
+function finite(v: unknown, fallback: number): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : fallback
+}
+
+/** Keep a string id when it is usable and not seen before; otherwise mint a new one. */
+function uniqueId(raw: unknown, prefix: string, seen: Set<string>): string {
+  const id = typeof raw === 'string' && raw.trim() && !seen.has(raw) ? raw : newId(prefix)
+  seen.add(id)
+  return id
+}
+
 export function parseProjectFile(data: unknown): ProjectFile {
-  const d = data as Record<string, unknown>
-  if ((d.schema_version as number) !== 1) {
-    throw new Error(`Unsupported schema version: ${d.schema_version}`)
+  if (!isRecord(data)) {
+    throw new Error('This is not a ProjectMapper project file.')
   }
+  const d = data
+  if (d.schema_version !== 1) {
+    throw new Error(`Unsupported schema version: ${String(d.schema_version)}`)
+  }
+  const kanban_columns = normalizeKanbanColumns(d.kanban_columns)
   const project: ProjectFile = {
     schema_version: 1,
-    title: (d.title as string) ?? 'Untitled',
+    title: typeof d.title === 'string' && d.title.trim() ? d.title : 'Untitled',
     roadmap_columns: normalizeRoadmapColumns(d.roadmap_columns),
     roadmap_rows: normalizeRoadmapRows(d.roadmap_rows),
-    kanban_columns: normalizeKanbanColumns(d.kanban_columns),
+    kanban_columns,
     categories: Array.isArray(d.categories)
-      ? (d.categories as string[]).filter((c) => typeof c === 'string' && c.trim())
+      ? (d.categories as unknown[]).filter(
+          (c): c is string => typeof c === 'string' && c.trim() !== ''
+        )
       : ['General'],
     reopen_kanban_column_id:
       typeof d.reopen_kanban_column_id === 'string' ? d.reopen_kanban_column_id : null,
-    tasks: normalizeTasks(d.tasks, d.kanban_columns as KanbanColumn[] | undefined)
+    tasks: normalizeTasks(d.tasks, kanban_columns)
   }
   return validateProject(project)
 }
 
 function normalizeRoadmapColumns(raw: unknown): RoadmapColumn[] {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return createEmptyProject().roadmap_columns
-  }
-  return (raw as RoadmapColumn[]).map((c, i) => ({
-    id: c.id ?? newId('rcol'),
-    title: c.title ?? 'Column',
-    description: c.description ?? '',
-    value: clamp(Number((c as RoadmapColumn).value ?? DEFAULT_COLUMN_VALUE), 0, 100),
-    order: typeof c.order === 'number' ? c.order : i
+  const items = Array.isArray(raw) ? raw.filter(isRecord) : []
+  if (items.length === 0) return createEmptyProject().roadmap_columns
+  const seen = new Set<string>()
+  return items.map((c, i) => ({
+    id: uniqueId(c.id, 'rcol', seen),
+    title: str(c.title, 'Column'),
+    description: str(c.description, ''),
+    value: clamp(finite(c.value, DEFAULT_COLUMN_VALUE), 0, 100),
+    order: finite(c.order, i)
   }))
 }
 
 function normalizeRoadmapRows(raw: unknown): RoadmapRow[] {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return createEmptyProject().roadmap_rows
-  }
-  return (raw as RoadmapRow[]).map((r, i) => ({
-    id: r.id ?? newId('rrow'),
-    title: r.title ?? 'Row',
-    description: r.description ?? '',
-    hue: clamp(Number((r as RoadmapRow).hue ?? DEFAULT_ROW_HUE), 0, 360),
-    order: typeof r.order === 'number' ? r.order : i
+  const items = Array.isArray(raw) ? raw.filter(isRecord) : []
+  if (items.length === 0) return createEmptyProject().roadmap_rows
+  const seen = new Set<string>()
+  return items.map((r, i) => ({
+    id: uniqueId(r.id, 'rrow', seen),
+    title: str(r.title, 'Row'),
+    description: str(r.description, ''),
+    hue: clamp(finite(r.hue, DEFAULT_ROW_HUE), 0, 360),
+    order: finite(r.order, i)
   }))
 }
 
 function normalizeKanbanColumns(raw: unknown): KanbanColumn[] {
-  if (!Array.isArray(raw) || raw.length === 0) {
-    return createEmptyProject().kanban_columns
-  }
-  const cols = (raw as KanbanColumn[]).map((c, i) => ({
-    id: c.id ?? newId('kcol'),
-    title: c.title ?? 'Column',
-    order: typeof c.order === 'number' ? c.order : i,
+  const items = Array.isArray(raw) ? raw.filter(isRecord) : []
+  if (items.length === 0) return createEmptyProject().kanban_columns
+  const seen = new Set<string>()
+  const cols = items.map((c, i) => ({
+    id: uniqueId(c.id, 'kcol', seen),
+    title: str(c.title, 'Column'),
+    order: finite(c.order, i),
     is_complete: Boolean(c.is_complete),
-    hue: clamp(Number((c as KanbanColumn).hue ?? DEFAULT_KANBAN_HUE), 0, 360)
+    hue: clamp(finite(c.hue, DEFAULT_KANBAN_HUE), 0, 360)
   }))
   if (!cols.some((c) => c.is_complete)) {
     cols[cols.length - 1].is_complete = true
@@ -148,28 +177,40 @@ function normalizeKanbanColumns(raw: unknown): KanbanColumn[] {
   return cols
 }
 
-function normalizeTasks(raw: unknown, kanbanCols?: KanbanColumn[]): Task[] {
-  const defaultColId = kanbanCols?.[0]?.id ?? 'kcol-default'
+function normalizeTags(raw: unknown): string[] {
   if (!Array.isArray(raw)) return []
-  return (raw as Task[]).map((t, i) => ({
-    id: t.id ?? newId('task'),
-    title: t.title ?? 'Untitled task',
+  const tags: string[] = []
+  for (const t of raw) {
+    if (typeof t !== 'string') continue
+    const trimmed = t.trim()
+    if (trimmed && !tags.includes(trimmed)) tags.push(trimmed)
+  }
+  return tags
+}
+
+function normalizeTasks(raw: unknown, kanbanCols: KanbanColumn[]): Task[] {
+  const defaultColId = kanbanCols[0]?.id ?? 'kcol-default'
+  const items = Array.isArray(raw) ? raw.filter(isRecord) : []
+  const seen = new Set<string>()
+  return items.map((t, i) => ({
+    id: uniqueId(t.id, 'task', seen),
+    title: str(t.title, 'Untitled task'),
     priority: isPriority(t.priority) ? t.priority : 'medium',
-    due_date: t.due_date ?? null,
-    tags: Array.isArray(t.tags) ? t.tags.filter((x) => typeof x === 'string') : [],
-    roadmap_column_id: t.roadmap_column_id ?? null,
-    roadmap_row_id: t.roadmap_row_id ?? null,
-    category: t.category ?? null,
-    kanban_column_id: t.kanban_column_id ?? defaultColId,
-    kanban_order: typeof t.kanban_order === 'number' ? t.kanban_order : i,
-    roadmap_order: typeof (t as Task).roadmap_order === 'number' ? (t as Task).roadmap_order : 0,
-    description: t.description ?? '',
+    due_date: strOrNull(t.due_date),
+    tags: normalizeTags(t.tags),
+    roadmap_column_id: strOrNull(t.roadmap_column_id),
+    roadmap_row_id: strOrNull(t.roadmap_row_id),
+    category: strOrNull(t.category),
+    kanban_column_id: strOrNull(t.kanban_column_id) ?? defaultColId,
+    kanban_order: finite(t.kanban_order, i),
+    roadmap_order: finite(t.roadmap_order, 0),
+    description: str(t.description, ''),
     blocking_task_ids: Array.isArray(t.blocking_task_ids)
-      ? t.blocking_task_ids.filter((x) => typeof x === 'string')
+      ? t.blocking_task_ids.filter((x): x is string => typeof x === 'string')
       : [],
-    scratchpad: t.scratchpad ?? '',
-    created_at: t.created_at ?? now(),
-    updated_at: t.updated_at ?? now()
+    scratchpad: str(t.scratchpad, ''),
+    created_at: str(t.created_at, now()),
+    updated_at: str(t.updated_at, now())
   }))
 }
 
@@ -199,6 +240,10 @@ export function validateProject(project: ProjectFile): ProjectFile {
     )
     if (task.category && !project.categories.includes(task.category)) {
       project.categories.push(task.category)
+    }
+    if (Boolean(task.roadmap_column_id) !== Boolean(task.roadmap_row_id)) {
+      task.roadmap_column_id = null
+      task.roadmap_row_id = null
     }
     if (
       task.roadmap_column_id &&
@@ -400,6 +445,9 @@ export function removeKanbanColumn(
   colId: string,
   moveToColId?: string
 ): ProjectFile {
+  const column = project.kanban_columns.find((c) => c.id === colId)
+  // The Complete column cannot be deleted: completion would silently stop working.
+  if (!column || column.is_complete || project.kanban_columns.length <= 1) return project
   const tasksInCol = project.tasks.filter((t) => t.kanban_column_id === colId)
   if (tasksInCol.length > 0 && !moveToColId) return project
   const targetId =
@@ -917,4 +965,36 @@ export function getRoadmapColumnProgress(
   const tasks = getTasksInRoadmapColumn(project, colId)
   const complete = tasks.filter((t) => isTaskComplete(project, t)).length
   return { total: tasks.length, complete }
+}
+
+/** Incomplete blockers that stop `taskId` from entering `columnId` (only the Complete column gates). */
+export function getBlockersForMove(
+  project: ProjectFile,
+  taskId: string,
+  columnId: string
+): Task[] {
+  const task = project.tasks.find((t) => t.id === taskId)
+  const column = project.kanban_columns.find((c) => c.id === columnId)
+  if (!task || !column?.is_complete || task.kanban_column_id === columnId) return []
+  return getIncompleteBlockers(project, taskId)
+}
+
+/** True when making `taskId` blocked by `blockerId` would create a cycle (A blocks B blocks A). */
+export function wouldCreateBlockerCycle(
+  project: ProjectFile,
+  taskId: string,
+  blockerId: string
+): boolean {
+  if (taskId === blockerId) return true
+  const byId = new Map(project.tasks.map((t) => [t.id, t]))
+  const seen = new Set<string>()
+  const stack = [blockerId]
+  while (stack.length > 0) {
+    const id = stack.pop()!
+    if (id === taskId) return true
+    if (seen.has(id)) continue
+    seen.add(id)
+    for (const next of byId.get(id)?.blocking_task_ids ?? []) stack.push(next)
+  }
+  return false
 }

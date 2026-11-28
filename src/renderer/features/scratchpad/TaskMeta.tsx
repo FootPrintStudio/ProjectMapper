@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { TaskPriority } from '../../../shared/schema'
 import {
   getDueDateStatus,
+  getBlockersForMove,
   getIncompleteBlockers,
   getUsedCategories,
   isTaskComplete,
-  isTaskOnRoadmap
+  isTaskOnRoadmap,
+  wouldCreateBlockerCycle
 } from '../../../shared/projectModel'
 import { getScratchpadChecklistProgress } from '../../lib/taskLists'
 import { requestConfirm } from '../../store/confirmStore'
@@ -33,6 +35,7 @@ export function TaskMeta({ taskId }: TaskMetaProps) {
   const navigateToRoadmapCell = useProjectStore((s) => s.navigateToRoadmapCell)
   const navigateToKanbanColumn = useProjectStore((s) => s.navigateToKanbanColumn)
   const activeTab = useProjectStore((s) => s.activeTab)
+  const setBlockerWarning = useProjectStore((s) => s.setBlockerWarning)
 
   const task = project.tasks.find((t) => t.id === taskId)
   const [tagsInput, setTagsInput] = useState('')
@@ -84,6 +87,13 @@ export function TaskMeta({ taskId }: TaskMetaProps) {
   }
 
   const toggleBlocker = (blockerId: string) => {
+    if (
+      !task.blocking_task_ids.includes(blockerId) &&
+      wouldCreateBlockerCycle(project, taskId, blockerId)
+    ) {
+      setBlockerWarning('Circular blocking: that task is already blocked by this one.')
+      return
+    }
     const ids = task.blocking_task_ids.includes(blockerId)
       ? task.blocking_task_ids.filter((id) => id !== blockerId)
       : [...task.blocking_task_ids, blockerId]
@@ -92,6 +102,11 @@ export function TaskMeta({ taskId }: TaskMetaProps) {
 
   const moveToKanbanColumn = (columnId: string) => {
     if (columnId === task.kanban_column_id) return
+    const gating = getBlockersForMove(project, taskId, columnId)
+    if (gating.length > 0) {
+      setBlockerWarning(`Blocked by: ${gating.map((t) => t.title).join(', ')}`)
+      return
+    }
     const maxOrder = Math.max(
       -1,
       ...project.tasks
@@ -116,6 +131,9 @@ export function TaskMeta({ taskId }: TaskMetaProps) {
           className="field__control"
           value={task.title}
           onChange={(e) => updateTask(taskId, { title: e.target.value })}
+          onBlur={() => {
+            if (!task.title.trim()) updateTask(taskId, { title: 'Untitled task' })
+          }}
         />
       </label>
       <div className="task-meta__row">

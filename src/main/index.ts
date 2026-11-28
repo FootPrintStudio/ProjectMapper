@@ -1,9 +1,18 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron'
 import { basename, join } from 'node:path'
-import { DEFAULT_DIR, ensureDefaultDir, loadProjectFile, saveProjectFile } from './file-io'
+import { pathToFileURL } from 'node:url'
+import {
+  assertProjectPath,
+  DEFAULT_DIR,
+  describeLoadError,
+  ensureDefaultDir,
+  loadProjectFile,
+  saveProjectFile
+} from './file-io'
+import { clearRecovery, readRecovery, writeRecovery } from './recovery'
+import type { OpenOutcome } from '../shared/ipcTypes'
 import {
   addRecentFilePath,
-  clearLastFilePath,
   fileExists,
   getRecentFilePaths,
   listRecentFiles
@@ -28,14 +37,66 @@ import {
   setUpdaterStatusListener
 } from './services/updater'
 
+let lastRememberedPath: string | null = null
+
+/** Add to the recent list (and rebuild the menu) only when the path actually changes. */
 async function rememberFile(filePath: string): Promise<void> {
-  await addRecentFilePath(filePath)
-  await rebuildApplicationMenu()
+  if (filePath === lastRememberedPath) return
+  try {
+    await addRecentFilePath(filePath)
+    lastRememberedPath = filePath
+    await rebuildApplicationMenu()
+  } catch {
+    /* recent files are best-effort; never fail an open/save because of them */
+  }
 }
 
-let mainWindow: BrowserWindow | null = null
+async function openOutcome(filePath: string): Promise<OpenOutcome> {
+  try {
+    const data = await loadProjectFile(filePath)
+    await rememberFile(filePath)
+    return { ok: true, filePath, data }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : describeLoadError(filePath, err) }
+  }
+}
 
 const isDev = !app.isPackaged
+
+let mainWindow: BrowserWindow | null = null
+/** Renderer reports whether it holds unsaved work; the close handler consults this. */
+let rendererDirty = false
+/** Set once the user confirmed leaving (or there is nothing to lose). */
+let allowClose = false
+let startupUpdateCheckScheduled = false
+
+function isAllowedExternalUrl(url: string): boolean {
+  try {
+    const { protocol } = new URL(url)
+    return protocol === 'https:' || protocol === 'http:' || protocol === 'mailto:'
+  } catch {
+    return false
+  }
+}
+
+function openExternalSafe(url: string): void {
+  if (isAllowedExternalUrl(url)) void shell.openExternal(url)
+}
+
+/** True only for the app's own renderer page (dev server or bundled index.html). */
+function isAppUrl(url: string): boolean {
+  try {
+    if (isDev && process.env.ELECTRON_RENDERER_URL) {
+      return new URL(url).origin === new URL(process.env.ELECTRON_RENDERER_URL).origin
+    }
+    const appUrl = pathToFileURL(join(__dirname, '../renderer/index.html'))
+    const target = new URL(url)
+    return target.protocol === 'file:' && target.pathname === appUrl.pathname
+  } catch {
+    return false
+  }
+}
+
 
 function refocusMainWindow(): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
@@ -55,8 +116,29 @@ function createWindow(): void {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false
+      sandbox: true
     }
+  })
+
+  const contents = mainWindow.webContents
+  // Never let the app window navigate away (links in markdown, dropped files, redirects).
+  contents.setWindowOpenHandler(({ url }) => {
+    openExternalSafe(url)
+    return { action: 'deny' }
+  })
+  contents.on('will-navigate', (event, url) => {
+    if (isAppUrl(url)) return
+    event.preventDefault()
+    openExternalSafe(url)
+  })
+  contents.on('will-redirect', (event, url) => {
+    if (!isAppUrl(url)) event.preventDefault()
+  })
+
+  mainWindow.on('close', (event) => {
+    if (allowClose || !rendererDirty || contents.isDestroyed() || contents.isCrashed()) return
+    event.preventDefault()
+    contents.send('app:request-close')
   })
 
   setDesktopThemeMainWindow(mainWindow)
@@ -64,7 +146,10 @@ function createWindow(): void {
 
   mainWindow.on('ready-to-show', () => {
     mainWindow?.show()
-    scheduleStartupUpdateCheck()
+    if (!startupUpdateCheckScheduled) {
+      startupUpdateCheckScheduled = true
+      scheduleStartupUpdateCheck()
+    }
   })
 
   if (isDev && process.env.ELECTRON_RENDERER_URL) {
@@ -75,6 +160,7 @@ function createWindow(): void {
 
   mainWindow.on('closed', () => {
     mainWindow = null
+    rendererDirty = false
     setDesktopThemeMainWindow(null)
     setUpdaterMainWindow(null)
   })
@@ -143,7 +229,7 @@ async function rebuildApplicationMenu(): Promise<void> {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('file:open-dialog', async () => {
+  ipcMain.handle('file:open-dialog', async (): Promise<OpenOutcome> => {
     await ensureDefaultDir()
     const result = await dialog.showOpenDialog(mainWindow!, {
       title: 'Open project',
@@ -158,41 +244,31 @@ function registerIpc(): void {
       refocusMainWindow()
       return null
     }
-    const filePath = result.filePaths[0]
-    const data = await loadProjectFile(filePath)
-    await rememberFile(filePath)
+    const outcome = await openOutcome(result.filePaths[0])
     refocusMainWindow()
-    return { filePath, data }
+    return outcome
   })
 
-  ipcMain.handle('file:open-path', async (_event, filePath: string) => {
-    if (!filePath || !(await fileExists(filePath))) {
-      refocusMainWindow()
-      return null
-    }
+  ipcMain.handle('file:open-path', async (_event, filePath: string): Promise<OpenOutcome> => {
+    let safePath: string
     try {
-      const data = await loadProjectFile(filePath)
-      await rememberFile(filePath)
-      refocusMainWindow()
-      return { filePath, data }
-    } catch {
-      refocusMainWindow()
-      return null
+      safePath = assertProjectPath(filePath, { write: false })
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : 'Invalid file path.' }
     }
+    const outcome = await openOutcome(safePath)
+    refocusMainWindow()
+    return outcome
   })
 
-  ipcMain.handle('file:load-recent', async () => {
+  // Opens the most recent file that still exists. A corrupt newest file is reported rather
+  // than silently replaced by an older project, and the recent list is never wiped.
+  ipcMain.handle('file:load-recent', async (): Promise<OpenOutcome> => {
     const paths = await getRecentFilePaths()
     for (const filePath of paths) {
       if (!(await fileExists(filePath))) continue
-      try {
-        const data = await loadProjectFile(filePath)
-        return { filePath, data }
-      } catch {
-        continue
-      }
+      return openOutcome(filePath)
     }
-    await clearLastFilePath()
     return null
   })
 
@@ -216,10 +292,27 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('file:write', async (_event, filePath: string, data: unknown) => {
-    await saveProjectFile(filePath, data)
-    await rememberFile(filePath)
-    return filePath
+    const safePath = assertProjectPath(filePath, { write: true })
+    await saveProjectFile(safePath, data)
+    await rememberFile(safePath)
+    return safePath
   })
+
+  ipcMain.handle('app:set-dirty', (_event, dirty: boolean) => {
+    rendererDirty = Boolean(dirty)
+  })
+
+  // Renderer finished its save/discard flow and wants the window to close.
+  ipcMain.handle('app:confirm-close', () => {
+    allowClose = true
+    mainWindow?.close()
+  })
+
+  ipcMain.handle('recovery:write', async (_event, filePath: string | null, data: unknown) => {
+    await writeRecovery(typeof filePath === 'string' ? filePath : null, data)
+  })
+  ipcMain.handle('recovery:get', () => readRecovery())
+  ipcMain.handle('recovery:clear', () => clearRecovery())
 
   ipcMain.handle('shell:show-item-in-folder', async (_event, filePath: string) => {
     shell.showItemInFolder(filePath)
@@ -237,6 +330,8 @@ function registerIpc(): void {
   ipcMain.handle('updater:check', () => checkForUpdates())
   ipcMain.handle('updater:download', () => downloadUpdate())
   ipcMain.handle('updater:quit-and-install', () => {
+    // The renderer has already run its unsaved-changes flow before asking for this.
+    allowClose = true
     quitAndInstall()
   })
   ipcMain.handle('updater:open-releases', () => {
@@ -244,7 +339,16 @@ function registerIpc(): void {
   })
 }
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock()
+if (!gotSingleInstanceLock) {
+  // Another instance owns the window (and the files); hand over to it.
+  app.quit()
+} else {
+  app.on('second-instance', () => refocusMainWindow())
+}
+
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return
   registerIpc()
   startDesktopThemeMonitor()
   initUpdater()
@@ -260,11 +364,16 @@ app.whenReady().then(async () => {
   createWindow()
 
   app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (BrowserWindow.getAllWindows().length === 0) {
+      allowClose = false
+      createWindow()
+    }
   })
 })
 
 app.on('window-all-closed', () => {
-  stopDesktopThemeMonitor()
-  if (process.platform !== 'darwin') app.quit()
+  if (process.platform !== 'darwin') {
+    stopDesktopThemeMonitor()
+    app.quit()
+  }
 })

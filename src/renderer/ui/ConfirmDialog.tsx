@@ -2,23 +2,37 @@ import { useEffect, useRef } from 'react'
 import { useConfirmStore } from '../store/confirmStore'
 
 export function ConfirmDialog() {
-  const open = useConfirmStore((s) => s.open)
-  const message = useConfirmStore((s) => s.message)
+  const current = useConfirmStore((s) => s.current)
   const answer = useConfirmStore((s) => s.answer)
-  const confirmRef = useRef<HTMLButtonElement>(null)
+  const primaryRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
-    if (open) confirmRef.current?.focus()
-  }, [open])
+    if (current) primaryRef.current?.focus()
+  }, [current])
 
-  if (!open) return null
+  useEffect(() => {
+    if (!current) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        answer(current.dismissId)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [current, answer])
+
+  if (!current) return null
+
+  const primaryId =
+    current.choices.find((c) => c.variant === 'primary')?.id ?? current.choices.at(-1)?.id
 
   return (
     <div
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) answer(false)
+        if (e.target === e.currentTarget) answer(current.dismissId)
       }}
     >
       <div
@@ -28,22 +42,22 @@ export function ConfirmDialog() {
         aria-describedby="confirm-dialog-message"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <h3 id="confirm-dialog-title">Confirm</h3>
+        <h3 id="confirm-dialog-title">{current.title}</h3>
         <p id="confirm-dialog-message" className="modal__message">
-          {message}
+          {current.message}
         </p>
         <div className="modal__actions">
-          <button type="button" className="btn" onClick={() => answer(false)}>
-            Cancel
-          </button>
-          <button
-            ref={confirmRef}
-            type="button"
-            className="btn btn--primary"
-            onClick={() => answer(true)}
-          >
-            OK
-          </button>
+          {current.choices.map((choice) => (
+            <button
+              key={choice.id}
+              ref={choice.id === primaryId ? primaryRef : undefined}
+              type="button"
+              className={`btn ${choice.variant === 'primary' ? 'btn--primary' : ''} ${choice.variant === 'danger' ? 'btn--danger' : ''}`}
+              onClick={() => answer(choice.id)}
+            >
+              {choice.label}
+            </button>
+          ))}
         </div>
       </div>
     </div>

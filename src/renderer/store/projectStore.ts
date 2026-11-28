@@ -39,11 +39,18 @@ import {
 } from '../../shared/randomizeRoadmapColors'
 import type { NavHighlight } from '../lib/navigation'
 import { cloneProject } from '../lib/cloneProject'
+import { requestChoice } from './confirmStore'
 
-interface UndoSnapshot {
+interface UndoEntry {
+  label: string
+  /** Project (and selection) as it was before the destructive action. */
   project: ProjectFile
   selectedTaskId: string | null
+  /** Project object produced by the action; if the live project differs, other edits followed it. */
+  afterProject: ProjectFile | null
 }
+
+const MAX_UNDO = 20
 
 interface ProjectState {
   project: ProjectFile
@@ -59,7 +66,7 @@ interface ProjectState {
   setProject: (project: ProjectFile, filePath?: string | null) => void
   markClean: () => void
   /** Replace the project with an already-computed next state (single store update). */
-  commitProject: (project: ProjectFile) => void
+  commitProject: (project: ProjectFile, undoLabel?: string) => void
   setActiveTab: (tab: ActiveTab) => void
   selectTask: (taskId: string | null) => void
   setSidePanelWidth: (width: number) => void
@@ -114,10 +121,14 @@ interface ProjectState {
   setReopenKanbanColumn: (columnId: string | null) => void
   addCategory: (name: string) => void
 
-  undoSnapshot: UndoSnapshot | null
-  captureUndo: () => void
-  undo: () => void
+  undoStack: UndoEntry[]
+  captureUndo: (label: string) => void
+  /** Call right after the destructive action so undo can tell whether edits followed it. */
+  sealUndo: () => void
+  undo: () => Promise<void>
   clearUndo: () => void
+  /** Record a successful save: set path/title, stay dirty if edits arrived during the write. */
+  markSaved: (snapshot: ProjectFile, filePath: string) => void
 }
 
 function loadSidePanelWidth(): number {
@@ -150,7 +161,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   navHighlight: null,
   undoToast: null,
 
-  undoSnapshot: null,
+  undoStack: [],
 
   setProject: (project, filePath = null) =>
     set({
@@ -159,11 +170,15 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       dirty: false,
       selectedTaskId: null,
       navHighlight: null,
-      undoSnapshot: null,
+      undoStack: [],
       undoToast: null
     }),
   markClean: () => set({ dirty: false }),
-  commitProject: (project) => set({ project, dirty: true }),
+  commitProject: (project, undoLabel) => {
+    if (undoLabel) get().captureUndo(undoLabel)
+    set({ project, dirty: true })
+    if (undoLabel) get().sealUndo()
+  },
   setActiveTab: (tab) => {
     localStorage.setItem('pm-active-tab', tab)
     set({ activeTab: tab })
@@ -196,30 +211,60 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     })
   },
 
-  captureUndo: () => {
-    const { project, selectedTaskId } = get()
-    set({
-      undoSnapshot: {
-        project: cloneProject(project),
-        selectedTaskId
-      }
-    })
+  captureUndo: (label) => {
+    const { project, selectedTaskId, undoStack } = get()
+    const entry: UndoEntry = {
+      label,
+      project: cloneProject(project),
+      selectedTaskId,
+      afterProject: null
+    }
+    set({ undoStack: [...undoStack, entry].slice(-MAX_UNDO) })
   },
 
-  undo: () => {
-    const snapshot = get().undoSnapshot
-    if (!snapshot) return
+  sealUndo: () => {
+    const { undoStack, project } = get()
+    const last = undoStack[undoStack.length - 1]
+    if (!last || last.afterProject) return
+    set({ undoStack: [...undoStack.slice(0, -1), { ...last, afterProject: project }] })
+  },
+
+  undo: async () => {
+    const entry = get().undoStack.at(-1)
+    if (!entry) return
+    // Undo restores a whole-project snapshot, so warn when other edits happened after it.
+    if (entry.afterProject && get().project !== entry.afterProject) {
+      const choice = await requestChoice(
+        `Undo "${entry.label}"? Changes made after it will be reverted too.`,
+        [
+          { id: 'cancel', label: 'Cancel' },
+          { id: 'undo', label: 'Undo anyway', variant: 'danger' }
+        ],
+        'Undo'
+      )
+      if (choice !== 'undo') return
+    }
+    const stack = get().undoStack
+    if (stack.at(-1) !== entry) return
     set({
-      project: snapshot.project,
-      selectedTaskId: snapshot.selectedTaskId,
+      project: entry.project,
+      selectedTaskId: entry.selectedTaskId,
       dirty: true,
-      undoSnapshot: null,
+      undoStack: stack.slice(0, -1),
       navHighlight: null,
-      undoToast: 'Undone'
+      undoToast: `Undid: ${entry.label}`
     })
   },
 
-  clearUndo: () => set({ undoSnapshot: null }),
+  clearUndo: () => set({ undoStack: [] }),
+
+  markSaved: (snapshot, filePath) =>
+    set((s) => {
+      const title = titleFromFilePath(filePath)
+      const editedDuringSave = s.project !== snapshot
+      const project = s.project.title === title ? s.project : { ...s.project, title }
+      return { filePath, project, dirty: editedDuringSave }
+    }),
 
   addTask: (columnId, title) => {
     const prev = get().project
@@ -256,13 +301,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   removeTask: (taskId) => {
-    get().captureUndo()
+    get().captureUndo('Delete task')
     const next = removeTask(get().project, taskId)
     set((s) => ({
       project: next,
       dirty: true,
       selectedTaskId: s.selectedTaskId === taskId ? null : s.selectedTaskId
     }))
+    get().sealUndo()
   },
 
   duplicateTask: (taskId) => {
@@ -283,9 +329,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   clearRoadmap: (taskId) => {
-    get().captureUndo()
+    get().captureUndo('Remove from roadmap')
     const next = clearRoadmapPlacement(get().project, taskId)
     set({ project: next, dirty: true })
+    get().sealUndo()
   },
 
   toggleTaskComplete: (taskId) => {
@@ -315,12 +362,14 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   updateRoadmapRow: (id, patch) =>
     set((s) => ({ project: updateRoadmapRow(s.project, id, patch), dirty: true })),
   removeRoadmapColumn: (id) => {
-    get().captureUndo()
+    get().captureUndo('Delete roadmap column')
     set((s) => ({ project: removeRoadmapColumn(s.project, id), dirty: true }))
+    get().sealUndo()
   },
   removeRoadmapRow: (id) => {
-    get().captureUndo()
+    get().captureUndo('Delete roadmap row')
     set((s) => ({ project: removeRoadmapRow(s.project, id), dirty: true }))
+    get().sealUndo()
   },
   reorderRoadmapColumn: (id, toIndex) =>
     set((s) => ({ project: reorderRoadmapColumn(s.project, id, toIndex), dirty: true })),
@@ -345,8 +394,9 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const prev = get().project
     const next = removeKanbanColumn(prev, id, moveTo)
     if (next === prev) return
-    get().captureUndo()
+    get().captureUndo('Delete kanban column')
     set({ project: next, dirty: true })
+    get().sealUndo()
   },
   reorderKanbanColumn: (id, toIndex) =>
     set((s) => ({ project: reorderKanbanColumn(s.project, id, toIndex), dirty: true })),

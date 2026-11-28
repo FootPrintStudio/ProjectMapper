@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { UpdaterStatus } from '../../shared/updaterTypes'
 import { GITHUB_RELEASES_URL } from '../../shared/updaterTypes'
 import { useUpdateStore } from '../store/updateStore'
+import { ensureSavedOrDiscarded } from '../lib/unsavedGuard'
 
 function statusMessage(status: UpdaterStatus): string {
   switch (status.phase) {
@@ -98,7 +99,14 @@ export function UpdateDialog() {
             <button
               type="button"
               className="btn btn--primary"
-              onClick={() => void window.projectMapper.updater.quitAndInstall()}
+              onClick={() => {
+                void ensureSavedOrDiscarded().then((ok) => {
+                  if (!ok) return
+                  void window.projectMapper.recovery
+                    .clear()
+                    .then(() => window.projectMapper.updater.quitAndInstall())
+                })
+              }}
             >
               Restart to update
             </button>

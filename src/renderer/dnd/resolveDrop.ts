@@ -1,7 +1,7 @@
 import type { ActiveTab, ProjectFile, Task } from '../../shared/schema'
 import {
   clearRoadmapPlacement,
-  getIncompleteBlockers,
+  getBlockersForMove,
   getTasksInKanbanColumn,
   isTaskOnRoadmap,
   moveTaskToKanbanPosition,
@@ -31,11 +31,9 @@ function moveToKanbanColumn(
   const column = project.kanban_columns.find((c) => c.id === columnId)
   if (!column) return IGNORE
 
-  if (column.is_complete && task.kanban_column_id !== columnId) {
-    const blockers = getIncompleteBlockers(project, task.id)
-    if (blockers.length > 0) {
-      return { warning: `Blocked by: ${blockers.map((t) => t.title).join(', ')}` }
-    }
+  const blockers = getBlockersForMove(project, task.id, columnId)
+  if (blockers.length > 0) {
+    return { warning: `Blocked by: ${blockers.map((t) => t.title).join(', ')}` }
   }
 
   const next = moveTaskToKanbanPosition(project, task.id, columnId, index)
