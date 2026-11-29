@@ -67,6 +67,30 @@ export function buildMintThemeName(
   return `${style}-Dark${color}`
 }
 
+/** Relative luminance (0 = black, 1 = white) of a #hex / rgb() / rgba() colour, or null. */
+export function cssColorLuminance(color: string): number | null {
+  const c = color.trim()
+  let r: number
+  let g: number
+  let b: number
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})(?:[0-9a-f]{2})?$/i.exec(c)
+  if (hex) {
+    let h = hex[1]!
+    if (h.length === 3) h = h.replace(/./g, '$&$&')
+    const n = Number.parseInt(h, 16)
+    r = (n >> 16) & 255
+    g = (n >> 8) & 255
+    b = n & 255
+  } else {
+    const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(c)
+    if (!rgb) return null
+    r = Number(rgb[1])
+    g = Number(rgb[2])
+    b = Number(rgb[3])
+  }
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255
+}
+
 export function capitalize(s: string): string {
   if (!s) return s
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()

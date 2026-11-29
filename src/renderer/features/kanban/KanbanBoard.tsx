@@ -3,7 +3,7 @@ import {
   horizontalListSortingStrategy
 } from '@dnd-kit/sortable'
 import { useProjectStore } from '../../store/projectStore'
-import { getTasksInKanbanColumn } from '../../../shared/projectModel'
+import { getTasksInState } from '../../../shared/projectModel'
 import { KanbanColumnView } from './KanbanColumn'
 import { UnplacedTasksZone } from '../../components/UnplacedTasksZone'
 import { useKanbanNavHighlightScroll } from '../../lib/useNavHighlightScroll'
@@ -11,33 +11,48 @@ import { useKanbanNavHighlightScroll } from '../../lib/useNavHighlightScroll'
 export function KanbanBoard() {
   const project = useProjectStore((s) => s.project)
   const navHighlight = useProjectStore((s) => s.navHighlight)
-  const addKanbanColumn = useProjectStore((s) => s.addKanbanColumn)
-  const addTask = useProjectStore((s) => s.addTask)
+  const addTaskState = useProjectStore((s) => s.addTaskState)
+  const addCard = useProjectStore((s) => s.addCard)
 
-  const colIds = project.kanban_columns.map((c) => `kcol-${c.id}`)
+  const stateIds = project.task_states.map((s) => `state-${s.id}`)
 
   const kanbanNavTarget =
     navHighlight?.kind === 'kanban-column' ? navHighlight : null
 
   useKanbanNavHighlightScroll(kanbanNavTarget)
 
+  const nonTaskCount = project.cards.filter((c) => c.card_type !== 'task').length
+
   return (
     <div className="kanban-board">
       <div className="view-toolbar">
-        <button type="button" className="btn" onClick={() => addKanbanColumn()}>
-          + Column
-        </button>
-        <button type="button" className="btn" onClick={() => addTask()}>
-          + Task
-        </button>
+        <div className="view-toolbar__group">
+          <button type="button" className="btn" onClick={() => addTaskState()}>
+            + Task State
+          </button>
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => addCard({ cardType: 'task' })}
+          >
+            + Task Card
+          </button>
+        </div>
+        <span className="view-toolbar__hint">
+          Kanban tracks actionable <strong>Task</strong> cards across Task States (● marks Active
+          states for Sequence).
+          {nonTaskCount > 0
+            ? ` ${nonTaskCount} Asset/Design/Feature card${nonTaskCount === 1 ? ' is' : 's are'} in Roadmap & Decks.`
+            : ''}
+        </span>
       </div>
-      <SortableContext items={colIds} strategy={horizontalListSortingStrategy}>
+      <SortableContext items={stateIds} strategy={horizontalListSortingStrategy}>
         <div className="kanban-columns">
-          {project.kanban_columns.map((col) => (
+          {project.task_states.map((state) => (
             <KanbanColumnView
-              key={col.id}
-              column={col}
-              tasks={getTasksInKanbanColumn(project, col.id)}
+              key={state.id}
+              state={state}
+              cards={getTasksInState(project, state.id)}
             />
           ))}
         </div>

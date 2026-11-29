@@ -112,6 +112,7 @@
 }
 
 .side-panel-wrap {
+  position: relative;
   display: flex;
   flex-shrink: 0;
   border-left: 1px solid var(--border);
@@ -119,10 +120,15 @@
 }
 
 .side-panel-resize {
-  width: 5px;
+  /* Overlays the panel's left edge so headers and banners run the full width under it. */
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  z-index: 4;
   cursor: col-resize;
   background: transparent;
-  flex-shrink: 0;
 }
 
 .side-panel-resize:hover {

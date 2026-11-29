@@ -9,8 +9,9 @@ export type MenuAction =
   | 'open-recent'
   | 'save'
   | 'save-as'
-  | 'add-task'
-  | 'find-task'
+  | 'add-card'
+  | 'find-card'
+  | 'switch-tab'
   | 'open-updates'
 
 const api = {
@@ -18,7 +19,6 @@ const api = {
   openDialog: (): Promise<OpenOutcome> => ipcRenderer.invoke('file:open-dialog'),
   openPath: (filePath: string): Promise<OpenOutcome> =>
     ipcRenderer.invoke('file:open-path', filePath),
-  /** Absolute path of a File dropped onto the window ('' when unavailable). */
   getPathForFile: (file: File): string => {
     try {
       return webUtils.getPathForFile(file)

@@ -36,7 +36,7 @@ export function RenameModal({ initialTitle, onSave, onClose }: RenameModalProps)
         role="dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <h3>Rename task</h3>
+        <h3>Rename card</h3>
         <label className="field">
           <span className="field__label">Title</span>
           <input

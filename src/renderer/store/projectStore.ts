@@ -1,41 +1,55 @@
 import { create } from 'zustand'
-import type { ActiveTab, ProjectFile, Task, TaskPriority } from '../../shared/schema'
+import type {
+  ActiveTab,
+  Card,
+  CardPriority,
+  CardType,
+  DeckGroupBy,
+  ProjectFile
+} from '../../shared/schema'
 import {
+  type AddCardOptions,
+  addCard,
   addCategory,
-  addKanbanColumn,
-  addRoadmapColumn,
-  addRoadmapRow,
-  addTask,
+  addDevChannel,
+  addDevStage,
+  addTaskState,
+  changeCardType,
   clearRoadmapPlacement,
-  completeTask,
-  duplicateTask,
+  completeTaskCard,
   createEmptyProject,
-  isTaskComplete,
-  moveTaskKanban,
-  uncompleteTask,
+  duplicateCard,
+  getBlockersForMove,
+  isCardComplete,
+  linkRelatedCards,
+  moveTaskState,
   parseProjectFile,
-  placeTaskOnRoadmap,
-  removeKanbanColumn,
-  removeRoadmapColumn,
-  removeRoadmapRow,
-  removeTask,
-  reorderKanbanColumn,
-  reorderRoadmapColumn,
-  reorderRoadmapRow,
-  reorderRoadmapTasksInCell,
-  setKanbanCompleteColumn,
-  setReopenKanbanColumn,
-  updateKanbanColumn,
-  updateRoadmapColumn,
-  updateRoadmapRow,
-  updateTask
+  placeCardOnRoadmap,
+  removeCard,
+  removeDevChannel,
+  removeDevStage,
+  removeTaskState,
+  reorderDevChannel,
+  reorderDevStage,
+  reorderRoadmapCardsInCell,
+  reorderTaskState,
+  setReopenTaskState,
+  setTaskStateComplete,
+  toggleTaskStateActive,
+  uncompleteTaskCard,
+  unlinkRelatedCards,
+  updateCard,
+  updateDevChannel,
+  updateDevStage,
+  updateTaskState,
+  wouldCreateBlockerCycle
 } from '../../shared/projectModel'
 import { titleFromFilePath } from '../../shared/filePath'
 import {
-  randomizeColumnValuesGradient,
-  randomizeColumnValuesRandom,
-  randomizeRowHuesGradient,
-  randomizeRowHuesRandom
+  randomizeChannelHuesGradient,
+  randomizeChannelHuesRandom,
+  randomizeStageValuesGradient,
+  randomizeStageValuesRandom
 } from '../../shared/randomizeRoadmapColors'
 import type { NavHighlight } from '../lib/navigation'
 import { cloneProject } from '../lib/cloneProject'
@@ -43,21 +57,24 @@ import { requestChoice } from './confirmStore'
 
 interface UndoEntry {
   label: string
-  /** Project (and selection) as it was before the destructive action. */
   project: ProjectFile
-  selectedTaskId: string | null
-  /** Project object produced by the action; if the live project differs, other edits followed it. */
+  selectedCardId: string | null
+  focusedCardId: string | null
   afterProject: ProjectFile | null
 }
 
 const MAX_UNDO = 20
+const MAX_RECENT_CARDS = 8
 
 interface ProjectState {
   project: ProjectFile
   filePath: string | null
   dirty: boolean
   activeTab: ActiveTab
-  selectedTaskId: string | null
+  selectedCardId: string | null
+  focusedCardId: string | null
+  recentCardIds: string[]
+  decksGroupBy: DeckGroupBy
   sidePanelWidth: number
   blockerWarning: string | null
   navHighlight: NavHighlight
@@ -65,69 +82,85 @@ interface ProjectState {
 
   setProject: (project: ProjectFile, filePath?: string | null) => void
   markClean: () => void
-  /** Replace the project with an already-computed next state (single store update). */
   commitProject: (project: ProjectFile, undoLabel?: string) => void
   setActiveTab: (tab: ActiveTab) => void
-  selectTask: (taskId: string | null) => void
+  setDecksGroupBy: (groupBy: DeckGroupBy) => void
+  selectCard: (cardId: string | null) => void
+  openCardPage: (cardId: string) => void
+  closeRecentCard: (cardId: string) => void
   setSidePanelWidth: (width: number) => void
   setBlockerWarning: (msg: string | null) => void
   setUndoToast: (msg: string | null) => void
   clearNavHighlight: () => void
-  navigateToRoadmapCell: (taskId: string, rowId: string, colId: string) => void
-  navigateToKanbanColumn: (taskId: string, columnId: string) => void
+  navigateToRoadmapCell: (cardId: string, channelId: string, stageId: string) => void
+  navigateToTaskState: (cardId: string, stateId: string) => void
+  navigateToDeck: (cardId: string, groupBy?: DeckGroupBy, bucketKey?: string) => void
 
-  addTask: (columnId?: string, title?: string) => string | null
-  addTaskInKanbanColumn: (columnId: string, title?: string) => string | null
-  addTaskInRoadmapCell: (rowId: string, colId: string, title?: string) => string | null
-  updateTask: (taskId: string, patch: Partial<Task>) => void
-  removeTask: (taskId: string) => void
-  duplicateTask: (taskId: string) => string | null
-  moveTaskKanban: (taskId: string, columnId: string, order: number) => void
-  placeOnRoadmap: (taskId: string, rowId: string, colId: string, category?: string | null) => void
-  clearRoadmap: (taskId: string) => void
-  toggleTaskComplete: (taskId: string) => void
+  addCard: (options?: AddCardOptions) => string | null
+  addTaskInState: (stateId: string, title?: string) => string | null
+  addCardInRoadmapCell: (
+    channelId: string,
+    stageId: string,
+    cardType?: CardType,
+    title?: string
+  ) => string | null
+  updateCard: (cardId: string, patch: Partial<Omit<Card, 'id' | 'created_at' | 'card_type'>>) => void
+  changeCardType: (cardId: string, nextType: CardType) => void
+  removeCard: (cardId: string) => void
+  duplicateCard: (cardId: string) => string | null
+  linkRelated: (cardIdA: string, cardIdB: string) => void
+  unlinkRelated: (cardIdA: string, cardIdB: string) => void
+  toggleBlocker: (cardId: string, blockerId: string) => void
+  moveTaskState: (cardId: string, stateId: string, order: number) => void
+  placeOnRoadmap: (
+    cardId: string,
+    channelId: string,
+    stageId: string,
+    category?: string | null
+  ) => void
+  clearRoadmap: (cardId: string) => void
+  toggleTaskComplete: (cardId: string) => void
 
-  addRoadmapColumn: (title?: string) => void
-  addRoadmapRow: (title?: string) => void
-  updateRoadmapColumn: (
+  addDevStage: (title?: string) => void
+  addDevChannel: (title?: string) => void
+  updateDevStage: (
     id: string,
     patch: { title?: string; description?: string; value?: number }
   ) => void
-  updateRoadmapRow: (
+  updateDevChannel: (
     id: string,
     patch: { title?: string; description?: string; hue?: number }
   ) => void
-  removeRoadmapColumn: (id: string) => void
-  removeRoadmapRow: (id: string) => void
-  reorderRoadmapColumn: (id: string, toIndex: number) => void
-  reorderRoadmapRow: (id: string, toIndex: number) => void
-  randomizeRowHuesRandom: () => void
-  randomizeRowHuesGradient: () => void
-  randomizeColumnValuesRandom: () => void
-  randomizeColumnValuesGradient: () => void
+  removeDevStage: (id: string) => void
+  removeDevChannel: (id: string) => void
+  reorderDevStage: (id: string, toIndex: number) => void
+  reorderDevChannel: (id: string, toIndex: number) => void
+  randomizeChannelHuesRandom: () => void
+  randomizeChannelHuesGradient: () => void
+  randomizeStageValuesRandom: () => void
+  randomizeStageValuesGradient: () => void
 
-  addKanbanColumn: (title?: string) => void
-  updateKanbanColumn: (id: string, patch: { title?: string; hue?: number }) => void
-  setCompleteColumn: (id: string) => void
-  removeKanbanColumn: (id: string, moveTo?: string) => void
-  reorderKanbanColumn: (id: string, toIndex: number) => void
-  reorderRoadmapTasksInCell: (
-    rowId: string,
-    colId: string,
+  addTaskState: (title?: string) => void
+  updateTaskState: (id: string, patch: { title?: string; hue?: number }) => void
+  setCompleteState: (id: string) => void
+  toggleActiveState: (id: string) => void
+  removeTaskState: (id: string, moveTo?: string) => void
+  reorderTaskState: (id: string, toIndex: number) => void
+  reorderRoadmapCardsInCell: (
+    channelId: string,
+    stageId: string,
     category: string | null,
-    activeTaskId: string,
-    overTaskId: string
+    activeCardId: string,
+    overCardId: string
   ) => void
-  setReopenKanbanColumn: (columnId: string | null) => void
+  setReopenTaskState: (stateId: string | null) => void
   addCategory: (name: string) => void
 
   undoStack: UndoEntry[]
   captureUndo: (label: string) => void
-  /** Call right after the destructive action so undo can tell whether edits followed it. */
   sealUndo: () => void
   undo: () => Promise<void>
   clearUndo: () => void
-  /** Record a successful save: set path/title, stay dirty if edits arrived during the write. */
   markSaved: (snapshot: ProjectFile, filePath: string) => void
 }
 
@@ -143,11 +176,34 @@ function loadSidePanelWidth(): number {
 function loadActiveTab(): ActiveTab {
   try {
     const tab = localStorage.getItem('pm-active-tab')
-    if (tab === 'roadmap' || tab === 'kanban') return tab
+    if (
+      tab === 'roadmap' ||
+      tab === 'kanban' ||
+      tab === 'decks' ||
+      tab === 'sequence' ||
+      tab === 'card'
+    ) {
+      return tab
+    }
   } catch {
     /* ignore */
   }
   return 'roadmap'
+}
+
+function loadDecksGroupBy(): DeckGroupBy {
+  try {
+    const g = localStorage.getItem('pm-decks-group-by')
+    if (g === 'category' || g === 'channel' || g === 'stage' || g === 'type') return g
+  } catch {
+    /* ignore */
+  }
+  return 'category'
+}
+
+function pushRecentCard(list: string[], cardId: string): string[] {
+  const without = list.filter((id) => id !== cardId)
+  return [cardId, ...without].slice(0, MAX_RECENT_CARDS)
 }
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -155,7 +211,10 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   filePath: null,
   dirty: false,
   activeTab: loadActiveTab(),
-  selectedTaskId: null,
+  selectedCardId: null,
+  focusedCardId: null,
+  recentCardIds: [],
+  decksGroupBy: loadDecksGroupBy(),
   sidePanelWidth: loadSidePanelWidth(),
   blockerWarning: null,
   navHighlight: null,
@@ -164,59 +223,123 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   undoStack: [],
 
   setProject: (project, filePath = null) =>
-    set({
+    set((s) => ({
       project,
       filePath,
       dirty: false,
-      selectedTaskId: null,
+      selectedCardId: null,
+      focusedCardId: project.cards[0]?.id ?? null,
+      recentCardIds: project.cards[0] ? [project.cards[0].id] : [],
+      activeTab: s.activeTab === 'card' && project.cards.length === 0 ? 'roadmap' : s.activeTab,
       navHighlight: null,
       undoStack: [],
       undoToast: null
-    }),
+    })),
+
   markClean: () => set({ dirty: false }),
+
   commitProject: (project, undoLabel) => {
     if (undoLabel) get().captureUndo(undoLabel)
     set({ project, dirty: true })
     if (undoLabel) get().sealUndo()
   },
+
   setActiveTab: (tab) => {
     localStorage.setItem('pm-active-tab', tab)
-    set({ activeTab: tab })
+    set((s) => {
+      if (tab === 'card') {
+        const fallback =
+          s.focusedCardId && s.project.cards.some((c) => c.id === s.focusedCardId)
+            ? s.focusedCardId
+            : (s.selectedCardId ?? s.project.cards[0]?.id ?? null)
+        return {
+          activeTab: tab,
+          focusedCardId: fallback,
+          recentCardIds: fallback ? pushRecentCard(s.recentCardIds, fallback) : s.recentCardIds,
+          selectedCardId: s.selectedCardId === fallback ? null : s.selectedCardId
+        }
+      }
+      return { activeTab: tab }
+    })
   },
-  selectTask: (taskId) => set({ selectedTaskId: taskId }),
+
+  setDecksGroupBy: (groupBy) => {
+    localStorage.setItem('pm-decks-group-by', groupBy)
+    set({ decksGroupBy: groupBy })
+  },
+
+  selectCard: (cardId) => set({ selectedCardId: cardId }),
+
+  openCardPage: (cardId) => {
+    const exists = get().project.cards.some((c) => c.id === cardId)
+    if (!exists) return
+    localStorage.setItem('pm-active-tab', 'card')
+    set((s) => ({
+      activeTab: 'card',
+      focusedCardId: cardId,
+      recentCardIds: pushRecentCard(s.recentCardIds, cardId),
+      selectedCardId: s.selectedCardId === cardId ? null : s.selectedCardId
+    }))
+  },
+
+  closeRecentCard: (cardId) =>
+    set((s) => {
+      const nextRecent = s.recentCardIds.filter((id) => id !== cardId)
+      const nextFocused =
+        s.focusedCardId === cardId
+          ? (nextRecent[0] ?? s.project.cards.find((c) => c.id !== cardId)?.id ?? null)
+          : s.focusedCardId
+      return {
+        recentCardIds: nextRecent,
+        focusedCardId: nextFocused
+      }
+    }),
+
   setSidePanelWidth: (width) => {
     localStorage.setItem('pm-side-width', String(width))
     set({ sidePanelWidth: width })
   },
+
   setBlockerWarning: (msg) => set({ blockerWarning: msg }),
   setUndoToast: (msg) => set({ undoToast: msg }),
-
   clearNavHighlight: () => set({ navHighlight: null }),
 
-  navigateToRoadmapCell: (taskId, rowId, colId) => {
+  navigateToRoadmapCell: (cardId, channelId, stageId) => {
     localStorage.setItem('pm-active-tab', 'roadmap')
     set({
       activeTab: 'roadmap',
-      selectedTaskId: taskId,
-      navHighlight: { kind: 'roadmap-cell', rowId, colId }
+      selectedCardId: cardId,
+      navHighlight: { kind: 'roadmap-cell', channelId, stageId }
     })
   },
 
-  navigateToKanbanColumn: (taskId, columnId) => {
+  navigateToTaskState: (cardId, stateId) => {
     localStorage.setItem('pm-active-tab', 'kanban')
     set({
       activeTab: 'kanban',
-      selectedTaskId: taskId,
-      navHighlight: { kind: 'kanban-column', columnId }
+      selectedCardId: cardId,
+      navHighlight: { kind: 'kanban-column', stateId }
     })
   },
 
+  navigateToDeck: (cardId, groupBy, bucketKey) => {
+    localStorage.setItem('pm-active-tab', 'decks')
+    if (groupBy) localStorage.setItem('pm-decks-group-by', groupBy)
+    set((s) => ({
+      activeTab: 'decks',
+      decksGroupBy: groupBy ?? s.decksGroupBy,
+      selectedCardId: cardId,
+      navHighlight: bucketKey ? { kind: 'deck-bucket', bucketKey } : null
+    }))
+  },
+
   captureUndo: (label) => {
-    const { project, selectedTaskId, undoStack } = get()
+    const { project, selectedCardId, focusedCardId, undoStack } = get()
     const entry: UndoEntry = {
       label,
       project: cloneProject(project),
-      selectedTaskId,
+      selectedCardId,
+      focusedCardId,
       afterProject: null
     }
     set({ undoStack: [...undoStack, entry].slice(-MAX_UNDO) })
@@ -232,7 +355,6 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   undo: async () => {
     const entry = get().undoStack.at(-1)
     if (!entry) return
-    // Undo restores a whole-project snapshot, so warn when other edits happened after it.
     if (entry.afterProject && get().project !== entry.afterProject) {
       const choice = await requestChoice(
         `Undo "${entry.label}"? Changes made after it will be reverted too.`,
@@ -246,14 +368,21 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     }
     const stack = get().undoStack
     if (stack.at(-1) !== entry) return
-    set({
+    set((s) => ({
       project: entry.project,
-      selectedTaskId: entry.selectedTaskId,
+      selectedCardId: entry.selectedCardId,
+      focusedCardId:
+        entry.focusedCardId && entry.project.cards.some((c) => c.id === entry.focusedCardId)
+          ? entry.focusedCardId
+          : (entry.project.cards[0]?.id ?? null),
+      recentCardIds: s.recentCardIds.filter((id) =>
+        entry.project.cards.some((c) => c.id === id)
+      ),
       dirty: true,
       undoStack: stack.slice(0, -1),
       navHighlight: null,
       undoToast: `Undid: ${entry.label}`
-    })
+    }))
   },
 
   clearUndo: () => set({ undoStack: [] }),
@@ -266,84 +395,168 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       return { filePath, project, dirty: editedDuringSave }
     }),
 
-  addTask: (columnId, title) => {
+  addCard: (options) => {
     const prev = get().project
-    const next = addTask(prev, columnId, title)
-    const newTask = next.tasks[next.tasks.length - 1]
-    set({ project: next, dirty: true, selectedTaskId: newTask?.id ?? null })
-    return newTask?.id ?? null
+    const next = addCard(prev, options)
+    if (next === prev) return null
+    const newCard = next.cards[next.cards.length - 1]
+    if (!newCard) return null
+    set((s) => ({
+      project: next,
+      dirty: true,
+      ...(s.activeTab === 'card'
+        ? {
+            focusedCardId: newCard.id,
+            recentCardIds: pushRecentCard(s.recentCardIds, newCard.id)
+          }
+        : {
+            selectedCardId: newCard.id
+          })
+    }))
+    return newCard.id
   },
 
-  addTaskInKanbanColumn: (columnId, title = 'New task') => {
-    return get().addTask(columnId, title)
+  addTaskInState: (stateId, title = 'New task') => {
+    return get().addCard({ cardType: 'task', taskStateId: stateId, title })
   },
 
-  addTaskInRoadmapCell: (rowId, colId, title = 'New task') => {
-    const prev = get().project
-    const defaultCol =
-      prev.kanban_columns.find((c) => !c.is_complete)?.id ?? prev.kanban_columns[0]?.id
-    if (!defaultCol) return null
-    let next = addTask(prev, defaultCol, title)
-    const newTask = next.tasks[next.tasks.length - 1]
-    if (!newTask) return null
-    next = placeTaskOnRoadmap(next, newTask.id, rowId, colId)
-    set({ project: next, dirty: true, selectedTaskId: newTask.id })
-    return newTask.id
+  addCardInRoadmapCell: (channelId, stageId, cardType = 'task', title) => {
+    return get().addCard({
+      cardType,
+      devChannelId: channelId,
+      devStageId: stageId,
+      title
+    })
   },
 
-  updateTask: (taskId, patch) => {
-    const priority = patch.priority as TaskPriority | undefined
-    const next = updateTask(get().project, taskId, {
+  updateCard: (cardId, patch) => {
+    const priority = patch.priority as CardPriority | undefined
+    const next = updateCard(get().project, cardId, {
       ...patch,
       ...(priority ? { priority } : {})
     })
     set({ project: next, dirty: true })
   },
 
-  removeTask: (taskId) => {
-    get().captureUndo('Delete task')
-    const next = removeTask(get().project, taskId)
+  changeCardType: (cardId, nextType) => {
+    const prev = get().project
+    const next = changeCardType(prev, cardId, nextType)
+    if (next === prev) return
+    get().captureUndo('Change card type')
+    set({ project: next, dirty: true })
+    get().sealUndo()
+  },
+
+  removeCard: (cardId) => {
+    get().captureUndo('Delete card')
+    const next = removeCard(get().project, cardId)
+    set((s) => {
+      const nextRecent = s.recentCardIds.filter((id) => id !== cardId)
+      const nextFocused =
+        s.focusedCardId === cardId
+          ? (nextRecent[0] ?? next.cards[0]?.id ?? null)
+          : s.focusedCardId
+      return {
+        project: next,
+        dirty: true,
+        selectedCardId: s.selectedCardId === cardId ? null : s.selectedCardId,
+        focusedCardId: nextFocused,
+        recentCardIds: nextRecent
+      }
+    })
+    get().sealUndo()
+  },
+
+  duplicateCard: (cardId) => {
+    const { project: next, newCardId } = duplicateCard(get().project, cardId)
+    if (!newCardId) return null
     set((s) => ({
       project: next,
       dirty: true,
-      selectedTaskId: s.selectedTaskId === taskId ? null : s.selectedTaskId
+      ...(s.activeTab === 'card'
+        ? {
+            focusedCardId: newCardId,
+            recentCardIds: pushRecentCard(s.recentCardIds, newCardId)
+          }
+        : {
+            selectedCardId: newCardId
+          })
     }))
-    get().sealUndo()
+    return newCardId
   },
 
-  duplicateTask: (taskId) => {
-    const { project: next, newTaskId } = duplicateTask(get().project, taskId)
-    if (!newTaskId) return null
-    set({ project: next, dirty: true, selectedTaskId: newTaskId })
-    return newTaskId
-  },
-
-  moveTaskKanban: (taskId, columnId, order) => {
-    const next = moveTaskKanban(get().project, taskId, columnId, order)
+  linkRelated: (cardIdA, cardIdB) => {
+    const prev = get().project
+    const next = linkRelatedCards(prev, cardIdA, cardIdB)
+    if (next === prev) return
     set({ project: next, dirty: true })
   },
 
-  placeOnRoadmap: (taskId, rowId, colId, category) => {
-    const next = placeTaskOnRoadmap(get().project, taskId, rowId, colId, category)
+  unlinkRelated: (cardIdA, cardIdB) => {
+    const prev = get().project
+    const next = unlinkRelatedCards(prev, cardIdA, cardIdB)
+    if (next === prev) return
     set({ project: next, dirty: true })
   },
 
-  clearRoadmap: (taskId) => {
-    get().captureUndo('Remove from roadmap')
-    const next = clearRoadmapPlacement(get().project, taskId)
-    set({ project: next, dirty: true })
-    get().sealUndo()
-  },
-
-  toggleTaskComplete: (taskId) => {
+  toggleBlocker: (cardId, blockerId) => {
     const project = get().project
-    const task = project.tasks.find((t) => t.id === taskId)
-    if (!task) return
-    if (isTaskComplete(project, task)) {
-      set({ project: uncompleteTask(project, taskId), dirty: true })
+    const card = project.cards.find((c) => c.id === cardId)
+    const blocker = project.cards.find((c) => c.id === blockerId)
+    if (!card || card.card_type !== 'task' || !blocker || blocker.card_type !== 'task') return
+    if (card.blocking_card_ids.includes(blockerId)) {
+      const ids = card.blocking_card_ids.filter((id) => id !== blockerId)
+      set({ project: updateCard(project, cardId, { blocking_card_ids: ids }), dirty: true })
       return
     }
-    const result = completeTask(project, taskId)
+    if (wouldCreateBlockerCycle(project, cardId, blockerId)) {
+      get().setBlockerWarning(
+        `Cannot block "${card.title}" on "${blocker.title}": circular dependency.`
+      )
+      return
+    }
+    set({
+      project: updateCard(project, cardId, {
+        blocking_card_ids: [...card.blocking_card_ids, blockerId]
+      }),
+      dirty: true
+    })
+  },
+
+  moveTaskState: (cardId, stateId, order) => {
+    const project = get().project
+    const blockers = getBlockersForMove(project, cardId, stateId)
+    if (blockers.length > 0) {
+      get().setBlockerWarning(
+        `Blocked by: ${blockers.map((t) => t.title).join(', ')}`
+      )
+      return
+    }
+    const next = moveTaskState(project, cardId, stateId, order)
+    if (next !== project) set({ project: next, dirty: true })
+  },
+
+  placeOnRoadmap: (cardId, channelId, stageId, category) => {
+    const next = placeCardOnRoadmap(get().project, cardId, channelId, stageId, category)
+    set({ project: next, dirty: true })
+  },
+
+  clearRoadmap: (cardId) => {
+    get().captureUndo('Remove from roadmap')
+    const next = clearRoadmapPlacement(get().project, cardId)
+    set({ project: next, dirty: true })
+    get().sealUndo()
+  },
+
+  toggleTaskComplete: (cardId) => {
+    const project = get().project
+    const card = project.cards.find((c) => c.id === cardId)
+    if (!card || card.card_type !== 'task') return
+    if (isCardComplete(project, card)) {
+      set({ project: uncompleteTaskCard(project, cardId), dirty: true })
+      return
+    }
+    const result = completeTaskCard(project, cardId)
     if (result.blockers.length > 0) {
       get().setBlockerWarning(
         `Blocked by: ${result.blockers.map((t) => t.title).join(', ')}`
@@ -353,66 +566,68 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     set({ project: result.project, dirty: true })
   },
 
-  addRoadmapColumn: (title) =>
-    set((s) => ({ project: addRoadmapColumn(s.project, title), dirty: true })),
-  addRoadmapRow: (title) =>
-    set((s) => ({ project: addRoadmapRow(s.project, title), dirty: true })),
-  updateRoadmapColumn: (id, patch) =>
-    set((s) => ({ project: updateRoadmapColumn(s.project, id, patch), dirty: true })),
-  updateRoadmapRow: (id, patch) =>
-    set((s) => ({ project: updateRoadmapRow(s.project, id, patch), dirty: true })),
-  removeRoadmapColumn: (id) => {
-    get().captureUndo('Delete roadmap column')
-    set((s) => ({ project: removeRoadmapColumn(s.project, id), dirty: true }))
+  addDevStage: (title) =>
+    set((s) => ({ project: addDevStage(s.project, title), dirty: true })),
+  addDevChannel: (title) =>
+    set((s) => ({ project: addDevChannel(s.project, title), dirty: true })),
+  updateDevStage: (id, patch) =>
+    set((s) => ({ project: updateDevStage(s.project, id, patch), dirty: true })),
+  updateDevChannel: (id, patch) =>
+    set((s) => ({ project: updateDevChannel(s.project, id, patch), dirty: true })),
+  removeDevStage: (id) => {
+    get().captureUndo('Delete dev stage')
+    set((s) => ({ project: removeDevStage(s.project, id), dirty: true }))
     get().sealUndo()
   },
-  removeRoadmapRow: (id) => {
-    get().captureUndo('Delete roadmap row')
-    set((s) => ({ project: removeRoadmapRow(s.project, id), dirty: true }))
+  removeDevChannel: (id) => {
+    get().captureUndo('Delete dev channel')
+    set((s) => ({ project: removeDevChannel(s.project, id), dirty: true }))
     get().sealUndo()
   },
-  reorderRoadmapColumn: (id, toIndex) =>
-    set((s) => ({ project: reorderRoadmapColumn(s.project, id, toIndex), dirty: true })),
-  reorderRoadmapRow: (id, toIndex) =>
-    set((s) => ({ project: reorderRoadmapRow(s.project, id, toIndex), dirty: true })),
-  randomizeRowHuesRandom: () =>
-    set((s) => ({ project: randomizeRowHuesRandom(s.project), dirty: true })),
-  randomizeRowHuesGradient: () =>
-    set((s) => ({ project: randomizeRowHuesGradient(s.project), dirty: true })),
-  randomizeColumnValuesRandom: () =>
-    set((s) => ({ project: randomizeColumnValuesRandom(s.project), dirty: true })),
-  randomizeColumnValuesGradient: () =>
-    set((s) => ({ project: randomizeColumnValuesGradient(s.project), dirty: true })),
+  reorderDevStage: (id, toIndex) =>
+    set((s) => ({ project: reorderDevStage(s.project, id, toIndex), dirty: true })),
+  reorderDevChannel: (id, toIndex) =>
+    set((s) => ({ project: reorderDevChannel(s.project, id, toIndex), dirty: true })),
+  randomizeChannelHuesRandom: () =>
+    set((s) => ({ project: randomizeChannelHuesRandom(s.project), dirty: true })),
+  randomizeChannelHuesGradient: () =>
+    set((s) => ({ project: randomizeChannelHuesGradient(s.project), dirty: true })),
+  randomizeStageValuesRandom: () =>
+    set((s) => ({ project: randomizeStageValuesRandom(s.project), dirty: true })),
+  randomizeStageValuesGradient: () =>
+    set((s) => ({ project: randomizeStageValuesGradient(s.project), dirty: true })),
 
-  addKanbanColumn: (title) =>
-    set((s) => ({ project: addKanbanColumn(s.project, title), dirty: true })),
-  updateKanbanColumn: (id, patch) =>
-    set((s) => ({ project: updateKanbanColumn(s.project, id, patch), dirty: true })),
-  setCompleteColumn: (id) =>
-    set((s) => ({ project: setKanbanCompleteColumn(s.project, id), dirty: true })),
-  removeKanbanColumn: (id, moveTo) => {
+  addTaskState: (title) =>
+    set((s) => ({ project: addTaskState(s.project, title), dirty: true })),
+  updateTaskState: (id, patch) =>
+    set((s) => ({ project: updateTaskState(s.project, id, patch), dirty: true })),
+  setCompleteState: (id) =>
+    set((s) => ({ project: setTaskStateComplete(s.project, id), dirty: true })),
+  toggleActiveState: (id) =>
+    set((s) => ({ project: toggleTaskStateActive(s.project, id), dirty: true })),
+  removeTaskState: (id, moveTo) => {
     const prev = get().project
-    const next = removeKanbanColumn(prev, id, moveTo)
+    const next = removeTaskState(prev, id, moveTo)
     if (next === prev) return
-    get().captureUndo('Delete kanban column')
+    get().captureUndo('Delete task state')
     set({ project: next, dirty: true })
     get().sealUndo()
   },
-  reorderKanbanColumn: (id, toIndex) =>
-    set((s) => ({ project: reorderKanbanColumn(s.project, id, toIndex), dirty: true })),
-  reorderRoadmapTasksInCell: (rowId, colId, category, activeTaskId, overTaskId) => {
-    const next = reorderRoadmapTasksInCell(
+  reorderTaskState: (id, toIndex) =>
+    set((s) => ({ project: reorderTaskState(s.project, id, toIndex), dirty: true })),
+  reorderRoadmapCardsInCell: (channelId, stageId, category, activeCardId, overCardId) => {
+    const next = reorderRoadmapCardsInCell(
       get().project,
-      rowId,
-      colId,
+      channelId,
+      stageId,
       category,
-      activeTaskId,
-      overTaskId
+      activeCardId,
+      overCardId
     )
     set({ project: next, dirty: true })
   },
-  setReopenKanbanColumn: (columnId) =>
-    set((s) => ({ project: setReopenKanbanColumn(s.project, columnId), dirty: true })),
+  setReopenTaskState: (stateId) =>
+    set((s) => ({ project: setReopenTaskState(s.project, stateId), dirty: true })),
   addCategory: (name) =>
     set((s) => ({ project: addCategory(s.project, name), dirty: true }))
 }))

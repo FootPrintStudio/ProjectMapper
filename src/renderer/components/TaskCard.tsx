@@ -1,106 +1,139 @@
 import type { CSSProperties } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { Task } from '../../shared/schema'
+import { CARD_TYPE_HUES, type ActiveTab, type Card } from '../../shared/schema'
+import { kanbanColumnAccent } from '../../shared/roadmapColors'
 import { useTaskContextMenu } from '../hooks/useTaskContextMenu'
-import { isTaskComplete, isTaskOnRoadmap } from '../../shared/projectModel'
-import { taskDragIdForSurface } from '../dnd/taskDragId'
+import { isCardComplete, isCardOnRoadmap } from '../../shared/projectModel'
+import { cardDragIdForSurface } from '../dnd/taskDragId'
 import { useTabActive } from '../dnd/useTabActive'
+import { cardDomId } from '../lib/navigation'
 import { useProjectStore } from '../store/projectStore'
-import type { TaskDragData, TaskSurface } from '../dnd/types'
+import type { CardDragData, CardSurface } from '../dnd/types'
 import { TaskCardContent } from './TaskCardContent'
 
 interface TaskCardProps {
-  task: Task
-  source?: 'kanban' | 'roadmap'
-  /** Where the card is rendered. Unplaced-tray cards are draggable but not drop targets. */
-  surface?: TaskSurface
+  card: Card
+  source?: ActiveTab
+  surface?: CardSurface
+  deckBucketKey?: string
+  sequenceTier?: 'active' | 'ready' | 'blocked'
+  scopeKey?: string
 }
 
-export function TaskCard({ task, source = 'kanban', surface }: TaskCardProps) {
+export function TaskCard({
+  card,
+  source = 'kanban',
+  surface,
+  deckBucketKey,
+  sequenceTier,
+  scopeKey
+}: TaskCardProps) {
   const project = useProjectStore((s) => s.project)
-  const selectedTaskId = useProjectStore((s) => s.selectedTaskId)
-  const selectTask = useProjectStore((s) => s.selectTask)
+  const selectedCardId = useProjectStore((s) => s.selectedCardId)
+  const selectCard = useProjectStore((s) => s.selectCard)
+  const openCardPage = useProjectStore((s) => s.openCardPage)
   const toggleTaskComplete = useProjectStore((s) => s.toggleTaskComplete)
   const navigateToRoadmapCell = useProjectStore((s) => s.navigateToRoadmapCell)
-  const navigateToKanbanColumn = useProjectStore((s) => s.navigateToKanbanColumn)
+  const navigateToTaskState = useProjectStore((s) => s.navigateToTaskState)
 
-  const resolvedSurface: TaskSurface = surface ?? source
-  const isTray = resolvedSurface.startsWith('unplaced-')
+  const defaultSurface: CardSurface =
+    source === 'roadmap'
+      ? 'roadmap'
+      : source === 'decks'
+        ? 'decks'
+        : source === 'sequence'
+          ? 'sequence'
+          : source === 'card'
+            ? 'relation'
+            : 'kanban'
+  const resolvedSurface: CardSurface = surface ?? defaultSurface
+  const nonDroppableCard =
+    resolvedSurface.startsWith('unplaced-') || resolvedSurface === 'relation'
   const tabActive = useTabActive(source)
 
-  const complete = isTaskComplete(project, task)
-  const dragData: TaskDragData = {
-    kind: 'task',
-    taskId: task.id,
+  const isTask = card.card_type === 'task'
+  const complete = isCardComplete(project, card)
+
+  const dragData: CardDragData = {
+    kind: 'card',
+    cardId: card.id,
     source,
-    surface: resolvedSurface
+    surface: resolvedSurface,
+    deckBucketKey,
+    sequenceTier
   }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: taskDragIdForSurface(resolvedSurface, task.id),
+    id: cardDragIdForSurface(resolvedSurface, card.id, scopeKey),
     data: dragData,
-    disabled: tabActive ? (isTray ? { droppable: true } : false) : true
+    disabled: tabActive ? (nonDroppableCard ? { droppable: true } : false) : true
   })
 
-  const { onContextMenu, overlays } = useTaskContextMenu(task.id, task.title, source)
+  const { onContextMenu, overlays } = useTaskContextMenu(card.id, card.title, source)
 
   const stopBubble = (e: React.MouseEvent | React.PointerEvent) => {
     e.stopPropagation()
   }
 
   const onRoadmapNavigate =
-    source === 'kanban' && isTaskOnRoadmap(task)
+    source !== 'roadmap' && isCardOnRoadmap(card)
       ? () => {
-          if (task.roadmap_row_id && task.roadmap_column_id) {
-            navigateToRoadmapCell(task.id, task.roadmap_row_id, task.roadmap_column_id)
+          if (card.dev_channel_id && card.dev_stage_id) {
+            navigateToRoadmapCell(card.id, card.dev_channel_id, card.dev_stage_id)
           }
         }
       : undefined
 
   const onKanbanNavigate =
-    source === 'roadmap'
-      ? () => navigateToKanbanColumn(task.id, task.kanban_column_id)
+    isTask && source !== 'kanban' && card.task_state_id
+      ? () => navigateToTaskState(card.id, card.task_state_id!)
       : undefined
 
   const style: CSSProperties = {
     transform: CSS.Transform.toString(transform),
-    transition
-  }
+    transition,
+    '--card-type-accent': kanbanColumnAccent(CARD_TYPE_HUES[card.card_type])
+  } as CSSProperties
 
   return (
     <>
       <div
+        id={cardDomId(resolvedSurface, card.id)}
         ref={setNodeRef}
         style={style}
-        data-task-id={task.id}
-        className={`kanban-card ${complete ? 'kanban-card--complete' : ''} ${selectedTaskId === task.id ? 'selected' : ''} ${isDragging ? 'is-dragging' : ''}`}
-        onClick={() => selectTask(task.id)}
+        data-card-type={card.card_type}
+        className={`kanban-card kanban-card--type-${card.card_type} ${complete ? 'kanban-card--complete' : ''} ${selectedCardId === card.id ? 'selected' : ''} ${isDragging ? 'is-dragging' : ''}`}
+        onClick={() => selectCard(card.id)}
+        onDoubleClick={() => openCardPage(card.id)}
         onContextMenu={onContextMenu}
         {...listeners}
         {...attributes}
       >
         <div className="kanban-card__layout">
-          <label
-            className="kanban-card__complete-check"
-            title={complete ? 'Mark incomplete' : 'Mark complete'}
-            onClick={stopBubble}
-            onPointerDown={stopBubble}
-          >
-            <input
-              type="checkbox"
-              checked={complete}
-              onChange={() => toggleTaskComplete(task.id)}
+          {isTask && (
+            <label
+              className="kanban-card__complete-check"
+              title={complete ? 'Mark incomplete' : 'Mark complete'}
               onClick={stopBubble}
               onPointerDown={stopBubble}
-            />
-          </label>
+            >
+              <input
+                type="checkbox"
+                checked={complete}
+                onChange={() => toggleTaskComplete(card.id)}
+                onClick={stopBubble}
+                onPointerDown={stopBubble}
+              />
+            </label>
+          )}
           <div className="kanban-card__body">
             <TaskCardContent
-              task={task}
+              card={card}
               project={project}
               source={source}
               onRoadmapNavigate={onRoadmapNavigate}
               onKanbanNavigate={onKanbanNavigate}
+              onOpenCardPage={() => openCardPage(card.id)}
             />
           </div>
         </div>
@@ -111,21 +144,29 @@ export function TaskCard({ task, source = 'kanban', surface }: TaskCardProps) {
 }
 
 interface TaskCardOverlayProps {
-  task: Task
-  source?: 'kanban' | 'roadmap'
-  /** True while the pointer is not over any valid drop target. */
+  card: Card
+  source?: ActiveTab
   noDrop?: boolean
 }
 
-export function TaskCardOverlay({ task, source = 'kanban', noDrop = false }: TaskCardOverlayProps) {
+export function TaskCardOverlay({
+  card,
+  source = 'kanban',
+  noDrop = false
+}: TaskCardOverlayProps) {
   const project = useProjectStore((s) => s.project)
-  const complete = isTaskComplete(project, task)
+  const complete = isCardComplete(project, card)
+  const style: CSSProperties = {
+    '--card-type-accent': kanbanColumnAccent(CARD_TYPE_HUES[card.card_type])
+  } as CSSProperties
 
   return (
     <div
-      className={`kanban-card drag-overlay-card ${complete ? 'kanban-card--complete' : ''} ${noDrop ? 'drag-overlay-card--no-drop' : ''}`}
+      style={style}
+      data-card-type={card.card_type}
+      className={`kanban-card kanban-card--type-${card.card_type} drag-overlay-card ${complete ? 'kanban-card--complete' : ''} ${noDrop ? 'drag-overlay-card--no-drop' : ''}`}
     >
-      <TaskCardContent task={task} project={project} source={source} />
+      <TaskCardContent card={card} project={project} source={source} />
     </div>
   )
 }

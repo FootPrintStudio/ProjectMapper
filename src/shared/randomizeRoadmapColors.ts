@@ -67,51 +67,51 @@ function gradientHues(count: number): number[] {
   return Array.from({ length: count }, (_, i) => Math.round((i * 360) / count) % 360)
 }
 
-export function randomizeRowHuesRandom(project: ProjectFile): ProjectFile {
-  const hues = spreadRandom(project.roadmap_rows.length, 0, 359)
+export function randomizeChannelHuesRandom(project: ProjectFile): ProjectFile {
+  const hues = spreadRandom(project.dev_channels.length, 0, 359)
   return {
     ...project,
-    roadmap_rows: project.roadmap_rows.map((row, i) => ({
-      ...row,
+    dev_channels: project.dev_channels.map((channel, i) => ({
+      ...channel,
       hue: hues[i] ?? 0
     }))
   }
 }
 
-export function randomizeRowHuesGradient(project: ProjectFile): ProjectFile {
-  const n = project.roadmap_rows.length
+export function randomizeChannelHuesGradient(project: ProjectFile): ProjectFile {
+  const n = project.dev_channels.length
   if (n === 0) return project
   const offset = Math.floor(Math.random() * 360)
   const hues = gradientHues(n)
   return {
     ...project,
-    roadmap_rows: project.roadmap_rows.map((row, i) => ({
-      ...row,
+    dev_channels: project.dev_channels.map((channel, i) => ({
+      ...channel,
       hue: (hues[i]! + offset) % 360
     }))
   }
 }
 
-export function randomizeColumnValuesRandom(project: ProjectFile): ProjectFile {
-  const values = spreadRandom(project.roadmap_columns.length, 0, 100)
+export function randomizeStageValuesRandom(project: ProjectFile): ProjectFile {
+  const values = spreadRandom(project.dev_stages.length, 0, 100)
   return {
     ...project,
-    roadmap_columns: project.roadmap_columns.map((col, i) => ({
-      ...col,
+    dev_stages: project.dev_stages.map((stage, i) => ({
+      ...stage,
       value: values[i] ?? 50
     }))
   }
 }
 
-export function randomizeColumnValuesGradient(project: ProjectFile): ProjectFile {
-  const n = project.roadmap_columns.length
+export function randomizeStageValuesGradient(project: ProjectFile): ProjectFile {
+  const n = project.dev_stages.length
   if (n === 0) return project
   const values = gradientSteps(n, 18, 94)
   if (Math.random() < 0.5) values.reverse()
   return {
     ...project,
-    roadmap_columns: project.roadmap_columns.map((col, i) => ({
-      ...col,
+    dev_stages: project.dev_stages.map((stage, i) => ({
+      ...stage,
       value: values[i]!
     }))
   }

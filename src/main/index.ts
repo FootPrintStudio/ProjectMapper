@@ -214,14 +214,61 @@ async function rebuildApplicationMenu(): Promise<void> {
       ]
     },
     {
-      label: 'Task',
+      label: 'Card',
       submenu: [
-        { label: 'Add task', accelerator: 'CmdOrCtrl+T', click: () => sendMenuAction('add-task') },
-        { label: 'Find task…', accelerator: 'CmdOrCtrl+K', click: () => sendMenuAction('find-task') }
+        {
+          label: 'New Task Card',
+          accelerator: 'CmdOrCtrl+T',
+          click: () => sendMenuAction('add-card', 'task')
+        },
+        {
+          label: 'New Asset Tracker',
+          click: () => sendMenuAction('add-card', 'asset')
+        },
+        {
+          label: 'New Design Block',
+          click: () => sendMenuAction('add-card', 'design')
+        },
+        {
+          label: 'New Feature Map',
+          click: () => sendMenuAction('add-card', 'feature')
+        },
+        { type: 'separator' },
+        {
+          label: 'Find Card…',
+          accelerator: 'CmdOrCtrl+K',
+          click: () => sendMenuAction('find-card')
+        },
+        { type: 'separator' },
+        {
+          label: 'Roadmap View',
+          accelerator: 'CmdOrCtrl+1',
+          click: () => sendMenuAction('switch-tab', 'roadmap')
+        },
+        {
+          label: 'Kanban View',
+          accelerator: 'CmdOrCtrl+2',
+          click: () => sendMenuAction('switch-tab', 'kanban')
+        },
+        {
+          label: 'Decks View',
+          accelerator: 'CmdOrCtrl+3',
+          click: () => sendMenuAction('switch-tab', 'decks')
+        },
+        {
+          label: 'Sequence View',
+          accelerator: 'CmdOrCtrl+4',
+          click: () => sendMenuAction('switch-tab', 'sequence')
+        },
+        {
+          label: 'Card Page View',
+          accelerator: 'CmdOrCtrl+5',
+          click: () => sendMenuAction('switch-tab', 'card')
+        }
       ]
     },
     {
-      // Top-level button (no submenu): opens the update dialog right beside the Task menu.
+      // Top-level button (no submenu): opens the update dialog right beside the Card menu.
       label: updateMenuLabel(getUpdaterStatus()),
       click: () => sendMenuAction('open-updates')
     }

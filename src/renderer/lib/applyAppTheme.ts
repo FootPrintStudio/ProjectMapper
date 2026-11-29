@@ -1,4 +1,8 @@
-import type { DesktopThemeSnapshot, ThemePreference } from '../../shared/desktopTheme'
+import {
+  cssColorLuminance,
+  type DesktopThemeSnapshot,
+  type ThemePreference
+} from '../../shared/desktopTheme'
 import { loadThemePreference, saveThemePreference } from './themePrefs'
 
 let currentPreference: ThemePreference = loadThemePreference()
@@ -30,6 +34,16 @@ export function applyDesktopThemeSnapshot(snap: DesktopThemeSnapshot): void {
   root.style.colorScheme = snap.scheme
 
   const accentText = contrastTextOnAccent(c.accent)
+  // Mint's own "muted" tone (wm_title_unfocused) is too faint on content surfaces
+  // (~2.7:1 on white), so derive a readable secondary text colour from the main text.
+  const mutedText = `color-mix(in srgb, ${c.text} 72%, ${c.base})`
+  // wm_bg is the title-bar tone. When it sits on the other side of the light/dark line from the
+  // content (Mint-L-Darker), subtle content fills must come from the content colours instead.
+  const wmLuma = cssColorLuminance(c.wmBg)
+  const bgLuma = cssColorLuminance(c.bg)
+  const wmMatchesContent = wmLuma === null || bgLuma === null || wmLuma < 0.5 === bgLuma < 0.5
+  const subtle = wmMatchesContent ? c.wmBg : `color-mix(in srgb, ${c.text} 9%, ${c.bg})`
+
   const fontStack = `"${snap.fontFamily}", "Ubuntu", Cantarell, "Noto Sans", "DejaVu Sans", sans-serif`
 
   const vars: Record<string, string> = {
@@ -41,14 +55,14 @@ export function applyDesktopThemeSnapshot(snap: DesktopThemeSnapshot): void {
     '--font-ui-size': `${snap.fontSizePt}pt`,
 
     '--color-bg': c.bg,
-    '--color-bg-subtle': c.wmBg,
+    '--color-bg-subtle': subtle,
     '--color-surface': c.surface,
     '--color-surface-raised': c.base,
     '--color-surface-overlay': c.base,
 
     '--color-text': c.text,
-    '--color-text-muted': c.muted,
-    '--color-text-subtle': c.muted,
+    '--color-text-muted': mutedText,
+    '--color-text-subtle': mutedText,
     '--color-text-inverse': accentText,
 
     '--color-border': c.borders,
@@ -80,13 +94,13 @@ export function applyDesktopThemeSnapshot(snap: DesktopThemeSnapshot): void {
     '--bg': c.bg,
     '--bg-elevated': c.base,
     '--bg-panel': c.surface,
-    '--bg-muted': c.wmBg,
+    '--bg-muted': subtle,
     '--surface': c.surface,
     '--border': c.borders,
     '--border-dashed': c.borders,
     '--border-strong': c.borders,
     '--text': c.text,
-    '--text-muted': c.muted,
+    '--text-muted': mutedText,
     '--accent': c.accent,
     '--accent-hover': c.accent,
     '--accent-muted': `color-mix(in srgb, ${c.accent} 18%, transparent)`,
@@ -103,7 +117,7 @@ export function applyDesktopThemeSnapshot(snap: DesktopThemeSnapshot): void {
     '--warning-muted': `color-mix(in srgb, ${c.warning} 12%, ${c.base})`,
     '--header-icon-hover-bg': `color-mix(in srgb, ${c.accent} 12%, transparent)`,
 
-    '--priority-low': c.muted,
+    '--priority-low': mutedText,
     '--priority-medium': c.accent,
     '--priority-high': c.warning,
     '--priority-critical': c.error,
@@ -122,7 +136,7 @@ export function applyDesktopThemeSnapshot(snap: DesktopThemeSnapshot): void {
     '--shadow-hud': 'var(--shadow-md)',
     '--focus-ring': `0 0 0 2px color-mix(in srgb, ${c.accent} 45%, transparent)`,
 
-    '--scrollbar-track': c.wmBg,
+    '--scrollbar-track': subtle,
     '--scrollbar-track-border': c.borders,
     '--scrollbar-thumb': `color-mix(in srgb, ${c.accent} 35%, ${c.borders})`,
     '--scrollbar-thumb-hover': `color-mix(in srgb, ${c.accent} 55%, ${c.borders})`,

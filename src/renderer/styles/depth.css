@@ -1,0 +1,482 @@
+/*
+ * ProjectMapper — layered depth system for Linux Mint themes.
+ *
+ * Layers, from the bottom up:
+ *
+ *   canvas  (workspace floor)  <- deep, tinted by the accent colour
+ *   lane    (columns, cells)   <- the lightest layer, a raised tray
+ *   card    (cards, paper)     <- inset into the lane: DARKER than the lane,
+ *                                 with a crisp edge, a type-colour spine and a shadow
+ *
+ * Everything is derived from the single set of --color-* tokens that applyAppTheme
+ * writes from the active theme, so it follows the active Style, Appearance and
+ * Colour live.
+ */
+
+:root {
+  --layer-chrome: color-mix(in srgb, var(--color-accent) 9%, var(--color-bg-subtle));
+  --layer-chrome-soft: color-mix(
+    in srgb,
+    var(--color-accent) 5%,
+    color-mix(in srgb, var(--color-text) 5%, var(--color-bg))
+  );
+  --layer-canvas: color-mix(
+    in srgb,
+    var(--color-accent) 5%,
+    color-mix(in srgb, var(--color-text) 17%, var(--color-bg))
+  );
+  --layer-lane: color-mix(
+    in srgb,
+    var(--color-accent) 3%,
+    color-mix(in srgb, #fff 55%, var(--color-bg))
+  );
+  --layer-lane-head: color-mix(
+    in srgb,
+    var(--color-accent) 9%,
+    color-mix(in srgb, var(--color-text) 6%, var(--color-bg))
+  );
+  --layer-card: color-mix(
+    in srgb,
+    var(--color-accent) 5%,
+    color-mix(in srgb, var(--color-text) 9%, var(--color-bg))
+  );
+  --layer-card-hover: color-mix(
+    in srgb,
+    var(--color-accent) 12%,
+    color-mix(in srgb, var(--color-text) 12%, var(--color-bg))
+  );
+  --layer-input: var(--color-surface-raised);
+
+  --lane-edge: color-mix(in srgb, var(--color-text) 22%, var(--color-bg));
+  --card-edge: color-mix(in srgb, var(--color-text) 38%, var(--color-bg));
+  --chrome-edge: color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
+
+  --shadow-card-rest: 0 1px 2px rgb(0 0 0 / 0.22), 0 3px 8px rgb(0 0 0 / 0.12),
+    inset 0 1px 0 rgb(255 255 255 / 0.45);
+  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.26), 0 10px 22px rgb(0 0 0 / 0.18),
+    inset 0 1px 0 rgb(255 255 255 / 0.5);
+  --shadow-lane: 0 1px 3px rgb(0 0 0 / 0.16), inset 0 1px 0 rgb(255 255 255 / 0.7);
+  --shadow-chrome: 0 2px 6px rgb(0 0 0 / 0.16);
+  --shadow-panel: -4px 0 12px -4px rgb(0 0 0 / 0.22);
+
+  --depth-highlight: inset 0 1px 0 rgb(255 255 255 / 0.5);
+
+}
+
+/* Dark appearances: a deep floor, lighter lanes, and cards inset darker than the lane. */
+[data-theme='mint'][data-scheme='dark'] {
+  --layer-chrome: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg-subtle));
+  --layer-chrome-soft: color-mix(
+    in srgb,
+    var(--color-accent) 7%,
+    color-mix(in srgb, #000 12%, var(--color-bg))
+  );
+  --layer-canvas: color-mix(
+    in srgb,
+    var(--color-accent) 6%,
+    color-mix(in srgb, #000 45%, var(--color-bg-subtle))
+  );
+  --layer-lane: color-mix(
+    in srgb,
+    var(--color-accent) 5%,
+    color-mix(in srgb, #fff 7%, var(--color-bg))
+  );
+  --layer-lane-head: color-mix(
+    in srgb,
+    var(--color-accent) 14%,
+    color-mix(in srgb, #fff 10%, var(--color-bg))
+  );
+  --layer-card: color-mix(
+    in srgb,
+    var(--color-accent) 3%,
+    color-mix(in srgb, #000 26%, var(--color-bg))
+  );
+  --layer-card-hover: color-mix(
+    in srgb,
+    var(--color-accent) 13%,
+    color-mix(in srgb, #000 14%, var(--color-bg))
+  );
+  --layer-input: color-mix(in srgb, #000 28%, var(--color-bg));
+
+  --lane-edge: color-mix(in srgb, #fff 17%, var(--color-bg));
+  --card-edge: color-mix(in srgb, #fff 22%, var(--color-bg));
+
+  --shadow-card-rest: 0 1px 2px rgb(0 0 0 / 0.6), 0 3px 8px rgb(0 0 0 / 0.4),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
+  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.65), 0 10px 22px rgb(0 0 0 / 0.5),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  --shadow-lane: 0 1px 3px rgb(0 0 0 / 0.5), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --shadow-chrome: 0 2px 8px rgb(0 0 0 / 0.5);
+  --shadow-panel: -6px 0 16px -4px rgb(0 0 0 / 0.55);
+  --depth-highlight: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+/* "Darker" appearance pushes the floor and the cards deeper. */
+[data-theme='mint'][data-scheme='dark'][data-mint-appearance='darker'] {
+  --layer-canvas: color-mix(
+    in srgb,
+    var(--color-accent) 6%,
+    color-mix(in srgb, #000 62%, var(--color-bg-subtle))
+  );
+  --layer-card: color-mix(
+    in srgb,
+    var(--color-accent) 3%,
+    color-mix(in srgb, #000 34%, var(--color-bg))
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Chrome: toolbar, tabs, secondary toolbars                           */
+/* ------------------------------------------------------------------ */
+
+.toolbar {
+  background: var(--layer-chrome);
+  border-bottom: 1px solid var(--chrome-edge);
+  box-shadow: var(--shadow-chrome);
+  position: relative;
+  z-index: 5;
+}
+
+.tab-bar {
+  background: color-mix(in srgb, var(--layer-chrome) 70%, var(--layer-canvas));
+  border-bottom: 2px solid var(--chrome-edge);
+  padding-top: 4px;
+  gap: 3px;
+  position: relative;
+  z-index: 4;
+}
+
+.tab-bar__tab {
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  margin-bottom: -2px;
+}
+
+.tab-bar__tab:hover {
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+}
+
+.tab-bar__tab.active {
+  color: var(--color-text);
+  background: var(--layer-canvas);
+  border-color: var(--chrome-edge);
+  border-top: 3px solid var(--color-accent);
+  border-bottom: 2px solid var(--layer-canvas);
+}
+
+.view-toolbar {
+  background: var(--layer-chrome-soft);
+  border-bottom: 1px solid var(--lane-edge);
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.04);
+}
+
+.panel-bar {
+  background: var(--layer-lane-head);
+  border-bottom: 1px solid var(--lane-edge);
+}
+
+/* ------------------------------------------------------------------ */
+/* Canvas: the floor everything else sits on                           */
+/* ------------------------------------------------------------------ */
+
+.main-content,
+.roadmap-scroll,
+.kanban-columns,
+.decks-columns,
+.sequence-columns,
+.card-page {
+  background-color: var(--layer-canvas);
+}
+
+/* Roadmap sticky bars must match the canvas so no seams show while scrolling. */
+.roadmap-grid__row--header::before,
+.roadmap-grid__row--header::after,
+.roadmap-grid__corner::before,
+.roadmap-grid__row-header-wrap::before,
+.roadmap-grid__row-header-wrap::after {
+  background: var(--layer-canvas);
+}
+
+.roadmap-grid {
+  --roadmap-bar-shadow-col: 0 6px 14px -4px rgb(0 0 0 / 0.35);
+  --roadmap-bar-shadow-row: 6px 0 14px -4px rgb(0 0 0 / 0.35);
+}
+
+/* ------------------------------------------------------------------ */
+/* Lanes: kanban columns, deck columns, roadmap headers and cells      */
+/* ------------------------------------------------------------------ */
+
+.kanban-column,
+.roadmap-grid__cell,
+.roadmap-grid__col-header,
+.roadmap-grid__row-header,
+.roadmap-grid__row--header > .roadmap-grid__col-header-wrap:first-of-type .roadmap-grid__col-header::before {
+  box-shadow: var(--shadow-lane);
+}
+
+.kanban-column {
+  background: var(--layer-lane);
+}
+
+.kanban-column {
+  border: 2px solid color-mix(in srgb, var(--kanban-accent, var(--lane-edge)) 80%, var(--lane-edge));
+}
+
+.kanban-column__header-wrap {
+  background: color-mix(
+    in srgb,
+    var(--kanban-accent, var(--color-accent)) 13%,
+    var(--layer-lane-head)
+  );
+  border-bottom: 2px solid color-mix(in srgb, var(--kanban-accent, var(--color-accent)) 70%, transparent);
+  border-radius: calc(var(--radius-lg) - 2px) calc(var(--radius-lg) - 2px) 0 0;
+}
+
+.kanban-column__header {
+  border-bottom: none;
+}
+
+.roadmap-grid__col-header,
+.roadmap-grid__row-header,
+.roadmap-grid__row--header > .roadmap-grid__col-header-wrap:first-of-type .roadmap-grid__col-header::before {
+  background: color-mix(
+    in srgb,
+    var(--roadmap-accent, var(--color-accent)) 12%,
+    var(--layer-lane-head)
+  );
+}
+
+.roadmap-grid__cell {
+  background: color-mix(in srgb, var(--roadmap-accent, var(--color-accent)) 5%, var(--layer-lane));
+  border-color: color-mix(in srgb, var(--roadmap-accent, var(--lane-edge)) 65%, var(--lane-edge));
+}
+
+.kanban-column__title-banner,
+.roadmap-grid__title-banner,
+.roadmap-grid__category-banner {
+  background: color-mix(
+    in srgb,
+    var(--kanban-accent, var(--roadmap-accent, var(--color-accent))) 30%,
+    var(--layer-card)
+  );
+  border-left-width: 4px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
+}
+
+.header-summary {
+  background: color-mix(in srgb, var(--color-text) 10%, var(--layer-lane));
+  border: 1px solid var(--lane-edge);
+  color: var(--color-text);
+}
+
+.unplaced-zone {
+  background: var(--layer-lane);
+  border-color: var(--card-edge);
+  box-shadow: var(--shadow-lane);
+}
+
+/* ------------------------------------------------------------------ */
+/* Cards: the topmost layer                                            */
+/* ------------------------------------------------------------------ */
+
+.kanban-card {
+  background: var(--layer-card);
+  border: 1px solid var(--card-edge);
+  border-left: 4px solid var(--card-type-accent, var(--card-edge));
+  box-shadow: var(--shadow-card-rest);
+  transition:
+    box-shadow 0.12s ease,
+    background-color 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.kanban-card:hover {
+  background: var(--layer-card-hover);
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--card-edge));
+  border-left-color: var(--card-type-accent, var(--color-accent));
+  box-shadow: var(--shadow-card-hover);
+}
+
+.kanban-card.selected {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--layer-card));
+  border-color: var(--color-accent);
+  border-left-color: var(--card-type-accent, var(--color-accent));
+  box-shadow: var(--focus-ring), var(--shadow-card-hover);
+}
+
+.drag-overlay-card {
+  box-shadow: 0 14px 32px rgb(0 0 0 / 0.55), 0 0 0 2px var(--color-accent);
+}
+
+.tag-chip {
+  background: color-mix(in srgb, var(--color-accent) 12%, var(--layer-card));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 35%, var(--card-edge));
+}
+
+/* ------------------------------------------------------------------ */
+/* Side panel, Card Page, scratchpad paper, forms                      */
+/* ------------------------------------------------------------------ */
+
+.side-panel-wrap {
+  background: var(--layer-lane);
+  border-left: 2px solid var(--chrome-edge);
+  box-shadow: var(--shadow-panel);
+  position: relative;
+  z-index: 3;
+}
+
+.side-panel,
+.task-meta {
+  background: var(--layer-lane);
+}
+
+.scratchpad,
+.card-page__scratchpad-col {
+  background: var(--layer-lane);
+}
+
+.scratchpad__toolbar {
+  background: var(--layer-lane-head);
+  border-bottom: 1px solid var(--lane-edge);
+}
+
+/* Single-pane preview reads as a sheet of paper resting on the lane. */
+.scratchpad__body:not(.scratchpad__body--split) {
+  background: var(--layer-card);
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card-rest);
+  margin: var(--space-2);
+}
+
+.scratchpad__preview-pane,
+.scratchpad__editor .cm-editor {
+  background: var(--layer-card);
+  border: 1px solid var(--card-edge);
+  box-shadow: var(--depth-highlight);
+}
+
+.card-page__meta-col {
+  background: var(--layer-lane);
+  border-left: 2px solid var(--chrome-edge);
+}
+
+.card-page__tabs-bar {
+  background: var(--layer-chrome-soft);
+}
+
+.card-page__tab {
+  background: var(--layer-lane);
+  border-color: var(--lane-edge);
+}
+
+.card-page__tab--active {
+  background: var(--layer-card);
+}
+
+.card-page__header {
+  background: color-mix(
+    in srgb,
+    var(--card-type-accent, var(--color-accent)) 14%,
+    var(--layer-lane-head)
+  );
+  box-shadow: var(--shadow-chrome);
+  position: relative;
+  z-index: 2;
+}
+
+.meta-drop-section {
+  background: var(--layer-card);
+  border-color: var(--card-edge);
+  box-shadow: var(--depth-highlight);
+}
+
+.subtracker-strip {
+  background: var(--layer-lane-head);
+}
+
+.subtracker-chip,
+.sequence-spotlight {
+  box-shadow: var(--shadow-card-rest);
+}
+
+.subtracker-chip {
+  background: var(--layer-card);
+  border-color: var(--card-edge);
+}
+
+.sequence-spotlight {
+  background: color-mix(in srgb, var(--color-accent) 14%, var(--layer-card));
+}
+
+.pm-card-embed {
+  background: color-mix(in srgb, var(--color-accent) 10%, var(--layer-card));
+  border-color: color-mix(in srgb, var(--color-accent) 40%, var(--card-edge));
+}
+
+button,
+.btn,
+input[type='text'],
+input[type='search'],
+input[type='number'],
+input[type='date'],
+textarea,
+select,
+.field__control {
+  border-color: var(--card-edge);
+}
+
+input[type='text'],
+input[type='search'],
+input[type='number'],
+input[type='date'],
+textarea,
+select,
+.field__control {
+  background-color: var(--layer-input);
+}
+
+button,
+.btn {
+  background-color: var(--layer-card);
+  box-shadow: var(--depth-highlight), 0 1px 1px rgb(0 0 0 / 0.14);
+}
+
+.btn--ghost,
+.icon-btn,
+.tab-bar__tab,
+.kanban-column__title,
+.card-page__tab-btn,
+.card-page__title-input,
+.search-palette__main-btn,
+.scratchpad__embed-option,
+.kanban-card__nav-link,
+.task-meta__link-title,
+.context-menu__item {
+  box-shadow: none;
+}
+
+.btn--primary {
+  background-color: color-mix(in srgb, var(--color-accent) 24%, var(--layer-card));
+}
+
+.modal,
+.search-palette,
+.context-menu,
+.toolbar__dropdown,
+.scratchpad__embed-dropdown {
+  background: var(--layer-card);
+  border: 1px solid var(--card-edge);
+  box-shadow: 0 16px 40px rgb(0 0 0 / 0.45);
+}
+
+/* Drop-target highlight must still win over the lane/card fills above. */
+.roadmap-grid__cell.drop-target--over,
+.unplaced-zone.drop-target--over,
+.scratchpad.drop-target--over,
+.meta-drop-section.drop-target--over {
+  background: color-mix(in srgb, var(--color-accent) 18%, var(--layer-lane));
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
