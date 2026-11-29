@@ -10,6 +10,8 @@ import './styles/roadmap.css'
 import './styles/scratchpad.css'
 import './styles/mint-chrome.css'
 import './styles/mint-overrides.css'
+import './styles/views-v2.css'
+import './styles/depth.css'
 import { initAppTheme } from './lib/applyAppTheme'
 
 initAppTheme()

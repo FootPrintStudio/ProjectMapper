@@ -2,40 +2,38 @@ import { useState, type CSSProperties } from 'react'
 import { useDroppable } from '@dnd-kit/core'
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import type { KanbanColumn as KanbanColumnType, Task } from '../../../shared/schema'
+import type { Card, TaskState } from '../../../shared/schema'
 import { kanbanColumnAccent } from '../../../shared/roadmapColors'
-import {
-  countTasksInKanbanColumn,
-  getKanbanColumnProgress
-} from '../../../shared/projectModel'
+import { countTasksInState, getTaskStateProgress } from '../../../shared/projectModel'
 import { HeaderSummary } from '../../components/HeaderSummary'
 import { useProjectStore } from '../../store/projectStore'
-import type { KanbanColDragData, KanbanDropData } from '../../dnd/types'
+import type { KanbanDropData, TaskStateDragData } from '../../dnd/types'
 import { kanbanColumnDomId } from '../../lib/navigation'
-import { kanbanTaskDragId } from '../../dnd/taskDragId'
+import { kanbanCardDragId } from '../../dnd/taskDragId'
 import { useTabActive } from '../../dnd/useTabActive'
 import { TaskCard } from '../../components/TaskCard'
 import { ContextMenu } from '../../ui/ContextMenu'
 import { KanbanColumnColorModal } from '../../ui/KanbanColumnColorModal'
-import { requestConfirm, requestNotice } from '../../store/confirmStore'
+import { requestConfirm } from '../../store/confirmStore'
 
 interface KanbanColumnProps {
-  column: KanbanColumnType
-  tasks: Task[]
+  state: TaskState
+  cards: Card[]
 }
 
-function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
+function SortableStateHeader({ state }: { state: TaskState }) {
   const [editingColor, setEditingColor] = useState(false)
-  const updateKanbanColumn = useProjectStore((s) => s.updateKanbanColumn)
-  const setCompleteColumn = useProjectStore((s) => s.setCompleteColumn)
-  const removeKanbanColumn = useProjectStore((s) => s.removeKanbanColumn)
-  const setReopenKanbanColumn = useProjectStore((s) => s.setReopenKanbanColumn)
+  const updateTaskState = useProjectStore((s) => s.updateTaskState)
+  const setCompleteState = useProjectStore((s) => s.setCompleteState)
+  const toggleActiveState = useProjectStore((s) => s.toggleActiveState)
+  const removeTaskState = useProjectStore((s) => s.removeTaskState)
+  const setReopenTaskState = useProjectStore((s) => s.setReopenTaskState)
   const project = useProjectStore((s) => s.project)
 
   const tabActive = useTabActive('kanban')
-  const dragData: KanbanColDragData = { kind: 'kanban-col', colId: column.id }
+  const dragData: TaskStateDragData = { kind: 'task-state', stateId: state.id }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: `kcol-${column.id}`,
+    id: `state-${state.id}`,
     data: dragData,
     disabled: !tabActive
   })
@@ -46,19 +44,19 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
     opacity: isDragging ? 0.6 : 1
   }
 
-  const taskCount = countTasksInKanbanColumn(project, column.id)
-  const isReopenColumn = project.reopen_kanban_column_id === column.id
-  const { total, complete } = getKanbanColumnProgress(project, column.id)
+  const taskCount = countTasksInState(project, state.id)
+  const isReopenState = project.reopen_task_state_id === state.id
+  const { total, complete } = getTaskStateProgress(project, state.id)
   const summaryLabel =
-    column.is_complete || total === 0
+    state.is_complete || total === 0
       ? String(taskCount)
       : `${complete}/${total}`
   const summaryTitle =
     total === 0
-      ? 'No tasks in column'
-      : column.is_complete
-        ? `${taskCount} task${taskCount === 1 ? '' : 's'} in column`
-        : `${complete} of ${total} tasks complete (${Math.round((complete / total) * 100)}%)`
+      ? 'No Task cards in this state'
+      : state.is_complete
+        ? `${taskCount} completed Task card${taskCount === 1 ? '' : 's'}`
+        : `${taskCount} Task card${taskCount === 1 ? '' : 's'} in state${state.is_active ? ' (Active in Sequence)' : ''}`
 
   return (
     <>
@@ -71,26 +69,55 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
           <div className="kanban-column__title-banner">
             <input
               className="kanban-column__title header-title"
-              value={column.title}
-              onChange={(e) => updateKanbanColumn(column.id, { title: e.target.value })}
+              value={state.title}
+              onChange={(e) => updateTaskState(state.id, { title: e.target.value })}
               onClick={(e) => e.stopPropagation()}
             />
           </div>
           <div className="kanban-column__header-meta">
-            <HeaderSummary label={summaryLabel} title={summaryTitle} />
+            <div className="kanban-column__summary-group">
+              <HeaderSummary label={summaryLabel} title={summaryTitle} />
+              {state.is_active && (
+                <span className="state-role-chip state-role-chip--active" title="Feeds Active Now in Sequence">
+                  Active
+                </span>
+              )}
+              {state.is_complete && (
+                <span className="state-role-chip state-role-chip--complete" title="Completion Task State">
+                  Complete
+                </span>
+              )}
+            </div>
             <div className="header-actions">
-              {!column.is_complete && (
+              {!state.is_complete && (
                 <button
                   type="button"
-                  className={`icon-btn kanban-column__reopen-btn ${isReopenColumn ? 'kanban-column__reopen-btn--active' : ''}`}
+                  className={`icon-btn kanban-column__active-btn ${state.is_active ? 'kanban-column__reopen-btn--active' : ''}`}
                   title={
-                    isReopenColumn
-                      ? 'Reopen tasks land here (active)'
-                      : 'Set as reopen column for incomplete tasks'
+                    state.is_active
+                      ? 'Active state in Sequence (click to mark queued)'
+                      : 'Mark as Active state for Sequence view'
                   }
                   onClick={(e) => {
                     e.stopPropagation()
-                    setReopenKanbanColumn(isReopenColumn ? null : column.id)
+                    toggleActiveState(state.id)
+                  }}
+                >
+                  ●
+                </button>
+              )}
+              {!state.is_complete && (
+                <button
+                  type="button"
+                  className={`icon-btn kanban-column__reopen-btn ${isReopenState ? 'kanban-column__reopen-btn--active' : ''}`}
+                  title={
+                    isReopenState
+                      ? 'Reopened tasks land here (active)'
+                      : 'Set as reopen state for incomplete tasks'
+                  }
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    setReopenTaskState(isReopenState ? null : state.id)
                   }}
                 >
                   ↩
@@ -99,7 +126,7 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
               <button
                 type="button"
                 className="icon-btn kanban-column__color-btn"
-                title="Column colour"
+                title="Task State colour"
                 onClick={(e) => {
                   e.stopPropagation()
                   setEditingColor(true)
@@ -107,57 +134,45 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
               >
                 ✎
               </button>
-              <label title="Complete column">
+              <label title="Mark as Complete state">
                 <input
                   type="radio"
-                  name="complete-col"
-                  checked={column.is_complete}
-                  onChange={() => setCompleteColumn(column.id)}
+                  name="complete-state"
+                  checked={state.is_complete}
+                  onChange={() => setCompleteState(state.id)}
                   onClick={(e) => e.stopPropagation()}
                 />
               </label>
-              {taskCount === 0 && project.kanban_columns.length > 1 && (
+              {!state.is_complete && taskCount === 0 && project.task_states.length > 1 && (
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Remove column"
+                  title="Remove Task State"
                   onClick={(e) => {
                     e.stopPropagation()
-                    if (column.is_complete) {
-                      void requestNotice(
-                        'The Complete column cannot be deleted. Mark another column as Complete first (the radio button in its header), then delete this one.',
-                        'Cannot delete column'
-                      )
-                      return
-                    }
-                    void requestConfirm('Delete this kanban column?').then((ok) => {
-                      if (ok) removeKanbanColumn(column.id)
+                    void requestConfirm('Delete this Task State?').then((ok) => {
+                      if (ok) removeTaskState(state.id)
                     })
                   }}
                 >
                   ×
                 </button>
               )}
-              {taskCount > 0 && project.kanban_columns.length > 1 && (
+              {!state.is_complete && taskCount > 0 && project.task_states.length > 1 && (
                 <button
                   type="button"
                   className="icon-btn"
-                  title="Remove column (moves tasks)"
+                  title="Remove Task State (moves Task cards)"
                   onClick={(e) => {
                     e.stopPropagation()
-                    if (column.is_complete) {
-                      void requestNotice(
-                        'The Complete column cannot be deleted. Mark another column as Complete first (the radio button in its header), then delete this one.',
-                        'Cannot delete column'
-                      )
-                      return
-                    }
-                    const other = project.kanban_columns.find((c) => c.id !== column.id)
+                    const other =
+                      project.task_states.find((s) => s.id !== state.id && !s.is_complete) ??
+                      project.task_states.find((s) => s.id !== state.id)
                     if (!other) return
                     void requestConfirm(
-                      `Delete this kanban column? Tasks will move to "${other.title}".`
+                      `Delete this Task State? Tasks will move to "${other.title}".`
                     ).then((ok) => {
-                      if (ok) removeKanbanColumn(column.id, other.id)
+                      if (ok) removeTaskState(state.id, other.id)
                     })
                   }}
                 >
@@ -170,8 +185,8 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
       </div>
       {editingColor && (
         <KanbanColumnColorModal
-          initialHue={column.hue}
-          onSave={(hue) => updateKanbanColumn(column.id, { hue })}
+          initialHue={state.hue}
+          onSave={(hue) => updateTaskState(state.id, { hue })}
           onClose={() => setEditingColor(false)}
         />
       )}
@@ -179,22 +194,22 @@ function SortableColumnHeader({ column }: { column: KanbanColumnType }) {
   )
 }
 
-export function KanbanColumnView({ column, tasks }: KanbanColumnProps) {
-  const addTaskInKanbanColumn = useProjectStore((s) => s.addTaskInKanbanColumn)
+export function KanbanColumnView({ state, cards }: KanbanColumnProps) {
+  const addTaskInState = useProjectStore((s) => s.addTaskInState)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
   const tabActive = useTabActive('kanban')
-  const dropData: KanbanDropData = { kind: 'kanban-drop', columnId: column.id, tab: 'kanban' }
+  const dropData: KanbanDropData = { kind: 'kanban-drop', stateId: state.id, tab: 'kanban' }
   const { setNodeRef, isOver } = useDroppable({
-    id: `kcol-drop-${column.id}`,
+    id: `state-drop-${state.id}`,
     data: dropData,
     disabled: !tabActive
   })
 
-  const taskIds = tasks.map((t) => kanbanTaskDragId(t.id))
+  const cardIds = cards.map((c) => kanbanCardDragId(c.id))
 
   const columnStyle: CSSProperties = {
-    '--kanban-accent': kanbanColumnAccent(column.hue)
+    '--kanban-accent': kanbanColumnAccent(state.hue)
   } as CSSProperties
 
   const onContextMenu = (e: React.MouseEvent) => {
@@ -205,19 +220,19 @@ export function KanbanColumnView({ column, tasks }: KanbanColumnProps) {
 
   return (
     <div
-      id={kanbanColumnDomId(column.id)}
-      className={`kanban-column ${column.is_complete ? 'kanban-column--complete' : ''}`}
+      id={kanbanColumnDomId(state.id)}
+      className={`kanban-column ${state.is_complete ? 'kanban-column--complete' : ''} ${state.is_active ? 'kanban-column--active' : ''}`}
       style={columnStyle}
     >
-      <SortableColumnHeader column={column} />
-      <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
+      <SortableStateHeader state={state} />
+      <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
         <div
           ref={setNodeRef}
           className={`kanban-column__cards ${isOver ? 'drop-target--over' : ''}`}
           onContextMenu={onContextMenu}
         >
-          {tasks.map((task) => (
-            <TaskCard key={task.id} task={task} />
+          {cards.map((card) => (
+            <TaskCard key={card.id} card={card} source="kanban" />
           ))}
         </div>
       </SortableContext>
@@ -228,8 +243,8 @@ export function KanbanColumnView({ column, tasks }: KanbanColumnProps) {
           onClose={() => setMenu(null)}
           items={[
             {
-              label: 'New task in column',
-              onClick: () => addTaskInKanbanColumn(column.id)
+              label: 'New Task card in state',
+              onClick: () => addTaskInState(state.id)
             }
           ]}
         />

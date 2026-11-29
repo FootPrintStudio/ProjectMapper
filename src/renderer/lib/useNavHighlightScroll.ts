@@ -1,19 +1,17 @@
 import { useEffect } from 'react'
 import { useProjectStore } from '../store/projectStore'
-import { kanbanColumnDomId, roadmapCellDomId } from './navigation'
+import { deckBucketDomId, kanbanColumnDomId, roadmapCellDomId } from './navigation'
 
-export function useRoadmapNavHighlightScroll(
-  target: { rowId: string; colId: string } | null
-) {
+function useFlashElement(domId: string | null) {
   const clearNavHighlight = useProjectStore((s) => s.clearNavHighlight)
 
   useEffect(() => {
-    if (!target) return
+    if (!domId) return
 
     let cleanupFlash: (() => void) | undefined
 
     const frame = requestAnimationFrame(() => {
-      const el = document.getElementById(roadmapCellDomId(target.rowId, target.colId))
+      const el = document.getElementById(domId)
       if (!el) {
         clearNavHighlight()
         return
@@ -34,40 +32,19 @@ export function useRoadmapNavHighlightScroll(
       cancelAnimationFrame(frame)
       cleanupFlash?.()
     }
-  }, [target, clearNavHighlight])
+  }, [domId, clearNavHighlight])
 }
 
-export function useKanbanNavHighlightScroll(
-  target: { columnId: string } | null
+export function useRoadmapNavHighlightScroll(
+  target: { channelId: string; stageId: string } | null
 ) {
-  const clearNavHighlight = useProjectStore((s) => s.clearNavHighlight)
+  useFlashElement(target ? roadmapCellDomId(target.channelId, target.stageId) : null)
+}
 
-  useEffect(() => {
-    if (!target) return
+export function useKanbanNavHighlightScroll(target: { stateId: string } | null) {
+  useFlashElement(target ? kanbanColumnDomId(target.stateId) : null)
+}
 
-    let cleanupFlash: (() => void) | undefined
-
-    const frame = requestAnimationFrame(() => {
-      const el = document.getElementById(kanbanColumnDomId(target.columnId))
-      if (!el) {
-        clearNavHighlight()
-        return
-      }
-      el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
-      el.classList.add('nav-flash')
-      const timer = window.setTimeout(() => {
-        el.classList.remove('nav-flash')
-        clearNavHighlight()
-      }, 1200)
-      cleanupFlash = () => {
-        window.clearTimeout(timer)
-        el.classList.remove('nav-flash')
-      }
-    })
-
-    return () => {
-      cancelAnimationFrame(frame)
-      cleanupFlash?.()
-    }
-  }, [target, clearNavHighlight])
+export function useDeckNavHighlightScroll(target: { bucketKey: string } | null) {
+  useFlashElement(target ? deckBucketDomId(target.bucketKey) : null)
 }

@@ -1,7 +1,7 @@
 {
   "name": "project-mapper",
-  "version": "1.0.1",
-  "description": "Local-first project management: roadmap, kanban, and task scratchpad",
+  "version": "2.0.0",
+  "description": "Local-first project management: typed cards, roadmap, kanban, decks, sequence, and markdown scratchpad",
   "author": "FootPrintStudio",
   "license": "UNLICENSED",
   "homepage": "https://github.com/FootPrintStudio/ProjectMapper",

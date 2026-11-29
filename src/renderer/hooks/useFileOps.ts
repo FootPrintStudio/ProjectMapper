@@ -74,7 +74,8 @@ export function useFileOps() {
   const filePath = useProjectStore((s) => s.filePath)
   const dirty = useProjectStore((s) => s.dirty)
   const setProject = useProjectStore((s) => s.setProject)
-  const addTask = useProjectStore((s) => s.addTask)
+  const addCard = useProjectStore((s) => s.addCard)
+  const setActiveTab = useProjectStore((s) => s.setActiveTab)
 
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -253,12 +254,26 @@ export function useFileOps() {
       else if (action === 'open-recent' && payload) void openPath(payload)
       else if (action === 'save') void save()
       else if (action === 'save-as') void saveAs()
-      else if (action === 'add-task') addTask()
-      else if (action === 'find-task') useSearchStore.getState().openSearch()
-      else if (action === 'open-updates') useUpdateStore.getState().openDialog()
+      else if (action === 'add-card') {
+        const cardType =
+          payload === 'asset' || payload === 'design' || payload === 'feature'
+            ? payload
+            : 'task'
+        addCard({ cardType })
+      } else if (action === 'find-card') useSearchStore.getState().openSearch()
+      else if (
+        action === 'switch-tab' &&
+        (payload === 'roadmap' ||
+          payload === 'kanban' ||
+          payload === 'decks' ||
+          payload === 'sequence' ||
+          payload === 'card')
+      ) {
+        setActiveTab(payload)
+      } else if (action === 'open-updates') useUpdateStore.getState().openDialog()
     })
     return unsub
-  }, [newProject, open, openPath, save, saveAs, addTask])
+  }, [newProject, open, openPath, save, saveAs, addCard, setActiveTab])
 
   // Drop a project file onto the window to open it (and never let it navigate the window).
   useEffect(() => {

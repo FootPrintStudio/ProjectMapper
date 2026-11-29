@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { Task } from '../../shared/schema'
-import { filterTasksForSearch } from '../lib/taskSearch'
+import type { Card, ProjectFile } from '../../shared/schema'
+import { getDevLocationLabel, getTaskStateForCard } from '../../shared/projectModel'
+import { CardTypeBadge } from '../components/CardTypeBadge'
+import { filterCardsForSearch } from '../lib/taskSearch'
 import { useProjectStore } from '../store/projectStore'
 import { useSearchStore } from '../store/searchStore'
 
-function taskSubtitle(task: Task): string | null {
+function cardSubtitle(project: ProjectFile, card: Card): string | null {
   const parts: string[] = []
-  if (task.category) parts.push(task.category)
-  if (task.tags.length > 0) parts.push(task.tags.join(', '))
+  const state = getTaskStateForCard(project, card)
+  if (state) parts.push(state.title)
+  const loc = getDevLocationLabel(project, card)
+  if (loc) parts.push(loc)
+  if (card.category) parts.push(card.category)
+  if (card.tags.length > 0) parts.push(card.tags.map((t) => `#${t}`).join(' '))
   return parts.length > 0 ? parts.join(' · ') : null
 }
 
@@ -16,12 +22,13 @@ export function TaskSearchPalette() {
   const query = useSearchStore((s) => s.query)
   const setQuery = useSearchStore((s) => s.setQuery)
   const closeSearch = useSearchStore((s) => s.closeSearch)
-  const tasks = useProjectStore((s) => s.project.tasks)
-  const selectTask = useProjectStore((s) => s.selectTask)
+  const project = useProjectStore((s) => s.project)
+  const selectCard = useProjectStore((s) => s.selectCard)
+  const openCardPage = useProjectStore((s) => s.openCardPage)
   const inputRef = useRef<HTMLInputElement>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
-  const results = useMemo(() => filterTasksForSearch(tasks, query), [tasks, query])
+  const results = useMemo(() => filterCardsForSearch(project, query), [project, query])
 
   useEffect(() => {
     if (open) {
@@ -41,20 +48,24 @@ export function TaskSearchPalette() {
   }, [open, results.length])
 
   const selectResult = useCallback(
-    (taskId: string) => {
-      selectTask(taskId)
+    (cardId: string, openFullPage = false) => {
+      if (openFullPage) {
+        openCardPage(cardId)
+        closeSearch()
+        return
+      }
+      selectCard(cardId)
       closeSearch()
-      // Bring the card into view on whichever tab is showing.
       requestAnimationFrame(() => {
         const view = document.querySelector('.main-content > div:not(.main-content--hidden)')
-        const card = view?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(taskId)}"]`)
-        if (!card) return
-        card.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
-        card.classList.add('nav-flash')
-        window.setTimeout(() => card.classList.remove('nav-flash'), 1200)
+        const cardEl = view?.querySelector<HTMLElement>(`[id$="-${CSS.escape(cardId)}"]`)
+        if (!cardEl) return
+        cardEl.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+        cardEl.classList.add('nav-flash')
+        window.setTimeout(() => cardEl.classList.remove('nav-flash'), 1200)
       })
     },
-    [selectTask, closeSearch]
+    [selectCard, openCardPage, closeSearch]
   )
 
   useEffect(() => {
@@ -78,8 +89,8 @@ export function TaskSearchPalette() {
       }
       if (e.key === 'Enter' && results.length > 0) {
         e.preventDefault()
-        const task = results[activeIndex]
-        if (task) selectResult(task.id)
+        const card = results[activeIndex]
+        if (card) selectResult(card.id, e.ctrlKey || e.metaKey)
       }
     }
 
@@ -100,14 +111,14 @@ export function TaskSearchPalette() {
       <div
         className="search-palette"
         role="dialog"
-        aria-label="Search tasks"
+        aria-label="Search cards"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <input
           ref={inputRef}
           type="search"
           className="field search-palette__input"
-          placeholder="Search tasks by title, tags, or category…"
+          placeholder="Search cards by title, type, channel, stage, category, or tag…"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           aria-autocomplete="list"
@@ -115,32 +126,47 @@ export function TaskSearchPalette() {
         />
         <ul id="search-palette-results" className="search-palette__results" role="listbox">
           {results.length === 0 ? (
-            <li className="search-palette__empty">No matching tasks</li>
+            <li className="search-palette__empty">No matching cards</li>
           ) : (
-            results.map((task, index) => {
-              const subtitle = taskSubtitle(task)
+            results.map((card, index) => {
+              const subtitle = cardSubtitle(project, card)
               return (
-                <li key={task.id} role="presentation">
-                  <button
-                    type="button"
+                <li key={card.id} role="presentation">
+                  <div
                     role="option"
                     aria-selected={index === activeIndex}
                     className={`search-palette__item ${index === activeIndex ? 'search-palette__item--active' : ''}`}
                     onMouseEnter={() => setActiveIndex(index)}
-                    onClick={() => selectResult(task.id)}
                   >
-                    <span className="search-palette__title">{task.title}</span>
-                    {subtitle && (
-                      <span className="search-palette__subtitle">{subtitle}</span>
-                    )}
-                  </button>
+                    <button
+                      type="button"
+                      className="search-palette__main-btn"
+                      onClick={(e) => selectResult(card.id, e.ctrlKey || e.metaKey)}
+                    >
+                      <div className="search-palette__title-row">
+                        <CardTypeBadge type={card.card_type} compact />
+                        <span className="search-palette__title">{card.title}</span>
+                      </div>
+                      {subtitle && (
+                        <span className="search-palette__subtitle">{subtitle}</span>
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      title="Open in Card Page"
+                      onClick={() => selectResult(card.id, true)}
+                    >
+                      ↗
+                    </button>
+                  </div>
                 </li>
               )
             })
           )}
         </ul>
         <div className="search-palette__hint">
-          ↑↓ navigate · Enter select · Esc close
+          ↑↓ navigate · Enter inspect · Ctrl+Enter open Card Page · Esc close
         </div>
       </div>
     </div>

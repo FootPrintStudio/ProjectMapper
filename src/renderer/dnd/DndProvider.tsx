@@ -9,22 +9,22 @@ import {
   type DragOverEvent,
   type DragStartEvent
 } from '@dnd-kit/core'
-import type { Task } from '../../shared/schema'
+import type { ActiveTab, Card } from '../../shared/schema'
 import { TaskCardOverlay } from '../components/TaskCard'
 import { useProjectStore } from '../store/projectStore'
 import { appCollisionDetection } from './collision'
 import { resolveDrop } from './resolveDrop'
 import type { DragData, OverData } from './types'
-import { isTaskDrag } from './types'
+import { isCardDrag } from './types'
 
 function getDragData(event: DragStartEvent | DragEndEvent): DragData | undefined {
   return event.active.data.current as DragData | undefined
 }
 
 export function AppDndProvider({ children }: { children: ReactNode }) {
-  const [activeTaskDrag, setActiveTaskDrag] = useState<{
-    task: Task
-    source: 'kanban' | 'roadmap'
+  const [activeCardDrag, setActiveCardDrag] = useState<{
+    card: Card
+    source: ActiveTab
   } | null>(null)
   const [hasTarget, setHasTarget] = useState(true)
 
@@ -35,9 +35,9 @@ export function AppDndProvider({ children }: { children: ReactNode }) {
   const onDragStart = (event: DragStartEvent) => {
     const data = getDragData(event)
     setHasTarget(true)
-    if (data && isTaskDrag(data)) {
-      const task = useProjectStore.getState().project.tasks.find((t) => t.id === data.taskId)
-      if (task) setActiveTaskDrag({ task, source: data.source })
+    if (data && isCardDrag(data)) {
+      const card = useProjectStore.getState().project.cards.find((c) => c.id === data.cardId)
+      if (card) setActiveCardDrag({ card, source: data.source })
     }
   }
 
@@ -45,21 +45,22 @@ export function AppDndProvider({ children }: { children: ReactNode }) {
     setHasTarget(event.over !== null)
   }
 
-  const onDragCancel = () => setActiveTaskDrag(null)
+  const onDragCancel = () => setActiveCardDrag(null)
 
   const onDragEnd = (event: DragEndEvent) => {
-    setActiveTaskDrag(null)
+    setActiveCardDrag(null)
     const state = useProjectStore.getState()
     const result = resolveDrop(
       state.project,
       state.activeTab,
       getDragData(event),
-      event.over?.data.current as OverData | undefined
+      event.over?.data.current as OverData | undefined,
+      state.decksGroupBy
     )
     if (result.warning) {
       state.setBlockerWarning(result.warning)
     } else if (result.project) {
-      state.commitProject(result.project, 'Move')
+      state.commitProject(result.project)
     }
   }
 
@@ -74,10 +75,10 @@ export function AppDndProvider({ children }: { children: ReactNode }) {
     >
       {children}
       <DragOverlay dropAnimation={null}>
-        {activeTaskDrag ? (
+        {activeCardDrag ? (
           <TaskCardOverlay
-            task={activeTaskDrag.task}
-            source={activeTaskDrag.source}
+            card={activeCardDrag.card}
+            source={activeCardDrag.source}
             noDrop={!hasTarget}
           />
         ) : null}

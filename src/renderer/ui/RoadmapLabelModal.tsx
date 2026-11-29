@@ -80,7 +80,7 @@ export function RoadmapLabelModal({
       }}
     >
       <div className="modal" role="dialog" onMouseDown={(e) => e.stopPropagation()}>
-        <h3>{kind === 'column' ? 'Edit column' : 'Edit row'}</h3>
+        <h3>{kind === 'column' ? 'Edit Dev Stage' : 'Edit Dev Channel'}</h3>
         <label className="field">
           <span className="field__label">Title</span>
           <input
@@ -101,7 +101,7 @@ export function RoadmapLabelModal({
         </label>
         <label className="field">
           <span className="field__label">
-            {kind === 'column' ? 'Lightness (grayscale)' : 'Hue'}
+            {kind === 'column' ? 'Stage Lightness (grayscale)' : 'Channel Hue'}
           </span>
           <input
             type="range"
@@ -114,8 +114,8 @@ export function RoadmapLabelModal({
           <div className="field__color-preview" style={{ background: previewBg }} />
           <span className="field__hint">
             {kind === 'column'
-              ? 'Columns use grayscale only (0% = black, 100% = white).'
-              : `Rows use hue at ${COLOR_SATURATION}% saturation. Cells mix row hue with column lightness.`}
+              ? 'Dev Stages use grayscale lightness (0% = black, 100% = white).'
+              : `Dev Channels use hue at ${COLOR_SATURATION}% saturation. Cells blend Channel hue with Stage lightness.`}
           </span>
         </label>
         <div className="modal__actions">

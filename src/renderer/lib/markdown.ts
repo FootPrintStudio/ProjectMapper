@@ -5,7 +5,9 @@ import { normalizeListMarkdown } from './listNormalize'
 const PURIFY_CONFIG: Config = {
   ADD_TAGS: ['input'],
   ADD_ATTR: ['type', 'checked', 'data-task-line'],
-  FORBID_ATTR: ['disabled']
+  FORBID_ATTR: ['disabled'],
+  ALLOWED_URI_REGEXP:
+    /^(?:(?:https?|mailto|pm-card):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i
 }
 
 marked.setOptions({

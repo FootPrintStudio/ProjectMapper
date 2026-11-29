@@ -1,52 +1,86 @@
 import { useState, type MouseEvent, type CSSProperties } from 'react'
 import { useDroppable } from '@dnd-kit/core'
-import { SortableContext, useSortable, horizontalListSortingStrategy, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import {
+  SortableContext,
+  useSortable,
+  horizontalListSortingStrategy,
+  verticalListSortingStrategy
+} from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import {
+  CARD_TYPES,
+  CARD_TYPE_LABELS,
+  CARD_TYPE_SHORT_LABELS,
+  type CardType
+} from '../../../shared/schema'
 import {
   roadmapCellAccent,
   roadmapColumnAccent,
   roadmapRowAccent
 } from '../../../shared/roadmapColors'
 import {
-  getTasksInRoadmapCell,
-  groupTasksByCategory,
-  isRoadmapColumnComplete,
-  countTasksInRoadmapRow,
-  getRoadmapColumnProgress
+  countCardsInDevChannel,
+  getCardsInRoadmapCell,
+  getDevStageProgress,
+  groupCardsByCategory,
+  isDevStageComplete
 } from '../../../shared/projectModel'
 import { requestConfirm } from '../../store/confirmStore'
 import { useProjectStore } from '../../store/projectStore'
 import { HeaderSummary } from '../../components/HeaderSummary'
-import { RoadmapLabelModal, type ColumnEditResult, type RowEditResult } from '../../ui/RoadmapLabelModal'
-import type { RoadmapCellDropData, RoadmapColDragData, RoadmapRowDragData } from '../../dnd/types'
+import {
+  RoadmapLabelModal,
+  type ColumnEditResult,
+  type RowEditResult
+} from '../../ui/RoadmapLabelModal'
+import type {
+  DevChannelDragData,
+  DevStageDragData,
+  RoadmapCellDropData
+} from '../../dnd/types'
 import { useTabActive } from '../../dnd/useTabActive'
 import { TaskCard } from '../../components/TaskCard'
 import { UnplacedTasksZone } from '../../components/UnplacedTasksZone'
 import { ContextMenu } from '../../ui/ContextMenu'
 import { roadmapCellDomId } from '../../lib/navigation'
 import { useRoadmapNavHighlightScroll } from '../../lib/useNavHighlightScroll'
-import { roadmapTaskDragId } from '../../dnd/taskDragId'
+import { roadmapCardDragId } from '../../dnd/taskDragId'
 
-function RoadmapCell({ rowId, colId }: { rowId: string; colId: string }) {
+function RoadmapCell({
+  channelId,
+  stageId,
+  typeFilter
+}: {
+  channelId: string
+  stageId: string
+  typeFilter: CardType | 'all'
+}) {
   const project = useProjectStore((s) => s.project)
-  const row = project.roadmap_rows.find((r) => r.id === rowId)
-  const col = project.roadmap_columns.find((c) => c.id === colId)
-  const tasks = getTasksInRoadmapCell(project, rowId, colId)
-  const grouped = groupTasksByCategory(tasks)
-  const addTaskInRoadmapCell = useProjectStore((s) => s.addTaskInRoadmapCell)
+  const channel = project.dev_channels.find((c) => c.id === channelId)
+  const stage = project.dev_stages.find((s) => s.id === stageId)
+  const allCards = getCardsInRoadmapCell(project, channelId, stageId)
+  const cards =
+    typeFilter === 'all' ? allCards : allCards.filter((c) => c.card_type === typeFilter)
+  const grouped = groupCardsByCategory(cards)
+  const addCardInRoadmapCell = useProjectStore((s) => s.addCardInRoadmapCell)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
 
   const tabActive = useTabActive('roadmap')
-  const dropData: RoadmapCellDropData = { kind: 'roadmap-cell', rowId, colId, tab: 'roadmap' }
+  const dropData: RoadmapCellDropData = {
+    kind: 'roadmap-cell',
+    channelId,
+    stageId,
+    tab: 'roadmap'
+  }
   const { setNodeRef, isOver } = useDroppable({
-    id: `cell-${rowId}-${colId}`,
+    id: `cell-${channelId}-${stageId}`,
     data: dropData,
     disabled: !tabActive
   })
 
-  const hue = row?.hue ?? 210
-  const value = col?.value ?? 92
-  const columnComplete = isRoadmapColumnComplete(project, colId)
+  const hue = channel?.hue ?? 210
+  const value = stage?.value ?? 92
+  const stageComplete = isDevStageComplete(project, stageId)
   const cellStyle: CSSProperties = {
     '--roadmap-accent': roadmapCellAccent(hue, value)
   } as CSSProperties
@@ -65,21 +99,21 @@ function RoadmapCell({ rowId, colId }: { rowId: string; colId: string }) {
 
   return (
     <div
-      id={roadmapCellDomId(rowId, colId)}
+      id={roadmapCellDomId(channelId, stageId)}
       ref={setNodeRef}
       style={cellStyle}
-      className={`roadmap-grid__cell ${isOver ? 'drop-target--over' : ''} ${columnComplete ? 'roadmap-grid__cell--column-complete' : ''}`}
+      className={`roadmap-grid__cell ${isOver ? 'drop-target--over' : ''} ${stageComplete ? 'roadmap-grid__cell--column-complete' : ''}`}
       onContextMenu={onContextMenu}
     >
       {categories.map((cat) => {
-        const catTasks = grouped.get(cat)!
-        const sortIds = catTasks.map((t) => roadmapTaskDragId(t.id))
+        const catCards = grouped.get(cat)!
+        const sortIds = catCards.map((c) => roadmapCardDragId(c.id))
         return (
           <div key={cat ?? '__none'}>
             {cat && <div className="roadmap-grid__category-banner overline">{cat}</div>}
             <SortableContext items={sortIds} strategy={verticalListSortingStrategy}>
-              {catTasks.map((task) => (
-                <TaskCard key={task.id} task={task} source="roadmap" />
+              {catCards.map((card) => (
+                <TaskCard key={card.id} card={card} source="roadmap" />
               ))}
             </SortableContext>
           </div>
@@ -90,43 +124,41 @@ function RoadmapCell({ rowId, colId }: { rowId: string; colId: string }) {
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
-          items={[
-            {
-              label: 'New task in cell',
-              onClick: () => addTaskInRoadmapCell(rowId, colId)
-            }
-          ]}
+          items={CARD_TYPES.map((t) => ({
+            label: `New ${CARD_TYPE_LABELS[t]} in cell`,
+            onClick: () => addCardInRoadmapCell(channelId, stageId, t)
+          }))}
         />
       )}
     </div>
   )
 }
 
-function ColHeader({
-  colId,
+function StageHeader({
+  stageId,
   title,
   description,
   value
 }: {
-  colId: string
+  stageId: string
   title: string
   description?: string
   value: number
 }) {
   const [editing, setEditing] = useState(false)
-  const updateRoadmapColumn = useProjectStore((s) => s.updateRoadmapColumn)
-  const removeRoadmapColumn = useProjectStore((s) => s.removeRoadmapColumn)
+  const updateDevStage = useProjectStore((s) => s.updateDevStage)
+  const removeDevStage = useProjectStore((s) => s.removeDevStage)
   const project = useProjectStore((s) => s.project)
 
   const tabActive = useTabActive('roadmap')
-  const dragData: RoadmapColDragData = { kind: 'roadmap-col', colId }
+  const dragData: DevStageDragData = { kind: 'dev-stage', stageId }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: `rcol-${colId}`,
+    id: `stage-${stageId}`,
     data: dragData,
     disabled: !tabActive
   })
 
-  const columnComplete = isRoadmapColumnComplete(project, colId)
+  const stageComplete = isDevStageComplete(project, stageId)
   const wrapStyle: CSSProperties = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -135,23 +167,30 @@ function ColHeader({
   const headerStyle: CSSProperties = {
     '--roadmap-accent': roadmapColumnAccent(value)
   } as CSSProperties
-  const { total, complete } = getRoadmapColumnProgress(project, colId)
-  const summaryLabel = total === 0 ? '0' : `${complete}/${total}`
+  const { total, complete, cardCount } = getDevStageProgress(project, stageId)
+  const summaryLabel =
+    total > 0
+      ? cardCount > total
+        ? `${complete}/${total} · ${cardCount}`
+        : `${complete}/${total}`
+      : String(cardCount)
   const summaryTitle =
-    total === 0
-      ? 'No tasks in column'
-      : `${complete} of ${total} tasks complete (${Math.round((complete / total) * 100)}%)`
+    cardCount === 0
+      ? 'No cards in Dev Stage'
+      : total > 0
+        ? `${complete} of ${total} Task cards complete (${cardCount} total cards in stage)`
+        : `${cardCount} non-task card${cardCount === 1 ? '' : 's'} in stage`
 
   return (
     <>
       <div
         ref={setNodeRef}
         style={wrapStyle}
-        className={`roadmap-grid__col-header-wrap${columnComplete ? ' roadmap-grid__col-header-wrap--complete' : ''}`}
+        className={`roadmap-grid__col-header-wrap${stageComplete ? ' roadmap-grid__col-header-wrap--complete' : ''}`}
       >
         <div
           style={headerStyle}
-          className={`roadmap-grid__col-header header-surface ${columnComplete ? 'roadmap-grid__col-header--complete' : ''}`}
+          className={`roadmap-grid__col-header header-surface ${stageComplete ? 'roadmap-grid__col-header--complete' : ''}`}
           {...listeners}
           {...attributes}
         >
@@ -164,7 +203,7 @@ function ColHeader({
             <button
               type="button"
               className="icon-btn"
-              title="Edit column & color"
+              title="Edit Dev Stage & lightness"
               onClick={(e) => {
                 e.stopPropagation()
                 setEditing(true)
@@ -172,16 +211,17 @@ function ColHeader({
             >
               ✎
             </button>
-            {project.roadmap_columns.length > 1 && (
+            {project.dev_stages.length > 1 && (
               <button
                 type="button"
                 className="icon-btn"
+                title="Remove Dev Stage"
                 onClick={(e) => {
                   e.stopPropagation()
                   void requestConfirm(
-                    'Delete this roadmap column? Tasks will be removed from the roadmap.'
+                    'Delete this Dev Stage? Cards in this stage will have their stage cleared.'
                   ).then((ok) => {
-                    if (ok) removeRoadmapColumn(colId)
+                    if (ok) removeDevStage(stageId)
                   })
                 }}
               >
@@ -199,7 +239,7 @@ function ColHeader({
           initialValue={value}
           onSave={(result) => {
             const r = result as ColumnEditResult
-            updateRoadmapColumn(colId, {
+            updateDevStage(stageId, {
               title: r.title,
               description: r.description,
               value: r.value
@@ -213,26 +253,26 @@ function ColHeader({
   )
 }
 
-function RowHeader({
-  rowId,
+function ChannelHeader({
+  channelId,
   title,
   description,
   hue
 }: {
-  rowId: string
+  channelId: string
   title: string
   description?: string
   hue: number
 }) {
   const [editing, setEditing] = useState(false)
-  const updateRoadmapRow = useProjectStore((s) => s.updateRoadmapRow)
-  const removeRoadmapRow = useProjectStore((s) => s.removeRoadmapRow)
+  const updateDevChannel = useProjectStore((s) => s.updateDevChannel)
+  const removeDevChannel = useProjectStore((s) => s.removeDevChannel)
   const project = useProjectStore((s) => s.project)
 
   const tabActive = useTabActive('roadmap')
-  const dragData: RoadmapRowDragData = { kind: 'roadmap-row', rowId }
+  const dragData: DevChannelDragData = { kind: 'dev-channel', channelId }
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
-    id: `rrow-${rowId}`,
+    id: `chan-${channelId}`,
     data: dragData,
     disabled: !tabActive
   })
@@ -245,7 +285,7 @@ function RowHeader({
   const headerStyle: CSSProperties = {
     '--roadmap-accent': roadmapRowAccent(hue)
   } as CSSProperties
-  const rowCount = countTasksInRoadmapRow(project, rowId)
+  const channelCount = countCardsInDevChannel(project, channelId)
 
   return (
     <>
@@ -262,14 +302,14 @@ function RowHeader({
             </div>
             {description && <span className="header-desc">{description}</span>}
             <HeaderSummary
-              label={String(rowCount)}
-              title={`${rowCount} task${rowCount === 1 ? '' : 's'} on roadmap row`}
+              label={String(channelCount)}
+              title={`${channelCount} card${channelCount === 1 ? '' : 's'} in Dev Channel`}
             />
             <div className="header-actions">
               <button
                 type="button"
                 className="icon-btn"
-                title="Edit row & color"
+                title="Edit Dev Channel & hue"
                 onClick={(e) => {
                   e.stopPropagation()
                   setEditing(true)
@@ -277,16 +317,17 @@ function RowHeader({
               >
                 ✎
               </button>
-              {project.roadmap_rows.length > 1 && (
+              {project.dev_channels.length > 1 && (
                 <button
                   type="button"
                   className="icon-btn"
+                  title="Remove Dev Channel"
                   onClick={(e) => {
                     e.stopPropagation()
                     void requestConfirm(
-                      'Delete this roadmap row? Tasks will be removed from the roadmap.'
+                      'Delete this Dev Channel? Cards in this channel will have their channel cleared.'
                     ).then((ok) => {
-                      if (ok) removeRoadmapRow(rowId)
+                      if (ok) removeDevChannel(channelId)
                     })
                   }}
                 >
@@ -305,7 +346,7 @@ function RowHeader({
           initialHue={hue}
           onSave={(result) => {
             const r = result as RowEditResult
-            updateRoadmapRow(rowId, {
+            updateDevChannel(channelId, {
               title: r.title,
               description: r.description,
               hue: r.hue
@@ -322,14 +363,17 @@ function RowHeader({
 export function RoadmapGrid() {
   const project = useProjectStore((s) => s.project)
   const navHighlight = useProjectStore((s) => s.navHighlight)
-  const addRoadmapColumn = useProjectStore((s) => s.addRoadmapColumn)
-  const addRoadmapRow = useProjectStore((s) => s.addRoadmapRow)
-  const randomizeRowHuesRandom = useProjectStore((s) => s.randomizeRowHuesRandom)
-  const randomizeRowHuesGradient = useProjectStore((s) => s.randomizeRowHuesGradient)
-  const randomizeColumnValuesRandom = useProjectStore((s) => s.randomizeColumnValuesRandom)
-  const randomizeColumnValuesGradient = useProjectStore((s) => s.randomizeColumnValuesGradient)
+  const addDevStage = useProjectStore((s) => s.addDevStage)
+  const addDevChannel = useProjectStore((s) => s.addDevChannel)
+  const addCard = useProjectStore((s) => s.addCard)
+  const randomizeChannelHuesRandom = useProjectStore((s) => s.randomizeChannelHuesRandom)
+  const randomizeChannelHuesGradient = useProjectStore((s) => s.randomizeChannelHuesGradient)
+  const randomizeStageValuesRandom = useProjectStore((s) => s.randomizeStageValuesRandom)
+  const randomizeStageValuesGradient = useProjectStore((s) => s.randomizeStageValuesGradient)
+  const [typeFilter, setTypeFilter] = useState<CardType | 'all'>('all')
 
-  const colIds = project.roadmap_columns.map((c) => `rcol-${c.id}`)
+  const stageIds = project.dev_stages.map((s) => `stage-${s.id}`)
+  const channelIds = project.dev_channels.map((c) => `chan-${c.id}`)
 
   const roadmapNavTarget =
     navHighlight?.kind === 'roadmap-cell' ? navHighlight : null
@@ -340,84 +384,121 @@ export function RoadmapGrid() {
     <div className="roadmap-view">
       <div className="view-toolbar">
         <div className="view-toolbar__group">
-          <button type="button" className="btn" onClick={() => addRoadmapColumn()}>
-            + Column
+          <button type="button" className="btn" onClick={() => addDevStage()}>
+            + Dev Stage
           </button>
-          <button type="button" className="btn" onClick={() => addRoadmapRow()}>
-            + Row
+          <button type="button" className="btn" onClick={() => addDevChannel()}>
+            + Dev Channel
+          </button>
+          <button type="button" className="btn btn--primary" onClick={() => addCard()}>
+            + Card
           </button>
         </div>
+
         <div className="view-toolbar__group">
-          <span className="view-toolbar__label">Rows</span>
+          <span className="view-toolbar__label">Type</span>
           <button
             type="button"
-            className="btn"
-            title="Random row hues"
-            onClick={randomizeRowHuesRandom}
+            className={`btn btn--sm ${typeFilter === 'all' ? 'btn--active' : ''}`}
+            onClick={() => setTypeFilter('all')}
+          >
+            All
+          </button>
+          {CARD_TYPES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              className={`btn btn--sm ${typeFilter === t ? 'btn--active' : ''}`}
+              onClick={() => setTypeFilter(t)}
+            >
+              {CARD_TYPE_SHORT_LABELS[t]}
+            </button>
+          ))}
+        </div>
+
+        <div className="view-toolbar__group">
+          <span className="view-toolbar__label">Channels</span>
+          <button
+            type="button"
+            className="btn btn--sm"
+            title="Random channel hues"
+            onClick={randomizeChannelHuesRandom}
           >
             Random hues
           </button>
           <button
             type="button"
-            className="btn"
-            title="Gradient row hues"
-            onClick={randomizeRowHuesGradient}
+            className="btn btn--sm"
+            title="Gradient channel hues"
+            onClick={randomizeChannelHuesGradient}
           >
             Gradient hues
           </button>
         </div>
+
         <div className="view-toolbar__group">
-          <span className="view-toolbar__label">Columns</span>
+          <span className="view-toolbar__label">Stages</span>
           <button
             type="button"
-            className="btn"
-            title="Random column lightness"
-            onClick={randomizeColumnValuesRandom}
+            className="btn btn--sm"
+            title="Random stage lightness"
+            onClick={randomizeStageValuesRandom}
           >
             Random values
           </button>
           <button
             type="button"
-            className="btn"
-            title="Gradient column lightness"
-            onClick={randomizeColumnValuesGradient}
+            className="btn btn--sm"
+            title="Gradient stage lightness"
+            onClick={randomizeStageValuesGradient}
           >
             Gradient values
           </button>
         </div>
       </div>
+
       <div className="roadmap-scroll">
         <div className="roadmap-grid">
           <div className="roadmap-grid__row roadmap-grid__row--header">
-            <div className="roadmap-grid__corner" />
-            <SortableContext items={colIds} strategy={horizontalListSortingStrategy}>
-              {project.roadmap_columns.map((col) => (
-                <ColHeader
-                  key={col.id}
-                  colId={col.id}
-                  title={col.title}
-                  description={col.description}
-                  value={col.value}
+            <div className="roadmap-grid__corner">
+              <span className="roadmap-grid__corner-label">Channel \ Stage</span>
+            </div>
+            <SortableContext items={stageIds} strategy={horizontalListSortingStrategy}>
+              {project.dev_stages.map((stage) => (
+                <StageHeader
+                  key={stage.id}
+                  stageId={stage.id}
+                  title={stage.title}
+                  description={stage.description}
+                  value={stage.value}
                 />
               ))}
             </SortableContext>
           </div>
-          {project.roadmap_rows.map((row) => (
-            <div key={row.id} className="roadmap-grid__row">
-              <RowHeader
-                rowId={row.id}
-                title={row.title}
-                description={row.description}
-                hue={row.hue}
-              />
-              {project.roadmap_columns.map((col) => (
-                <RoadmapCell key={`${row.id}-${col.id}`} rowId={row.id} colId={col.id} />
-              ))}
-            </div>
-          ))}
+          <SortableContext items={channelIds} strategy={verticalListSortingStrategy}>
+            {project.dev_channels.map((channel) => (
+              <div key={channel.id} className="roadmap-grid__row">
+                <ChannelHeader
+                  channelId={channel.id}
+                  title={channel.title}
+                  description={channel.description}
+                  hue={channel.hue}
+                />
+                {project.dev_stages.map((stage) => (
+                  <RoadmapCell
+                    key={`${channel.id}-${stage.id}`}
+                    channelId={channel.id}
+                    stageId={stage.id}
+                    typeFilter={typeFilter}
+                  />
+                ))}
+              </div>
+            ))}
+          </SortableContext>
         </div>
       </div>
-      <UnplacedTasksZone view="roadmap" />
+
+      <UnplacedTasksZone view="roadmap" typeFilter={typeFilter} />
     </div>
   )
 }

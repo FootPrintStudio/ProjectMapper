@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import type { BrowserWindow } from 'electron'
 import {
   buildMintThemeName,
+  cssColorLuminance,
   FALLBACK_DARK_COLORS,
   FALLBACK_LIGHT_COLORS,
   parseFontName,
@@ -134,7 +135,8 @@ function resolveThemeName(
 
   if (preference === 'dark') {
     if (parsed) {
-      const appearance: MintAppearance = parsed.appearance === 'darker' ? 'darker' : 'dark'
+      // Always the fully dark variant ("Darker" variants can pair light content with dark title bars).
+      const appearance: MintAppearance = 'dark'
       return {
         resolvedTheme: buildMintThemeName(parsed, appearance),
         scheme: 'dark',
@@ -185,6 +187,35 @@ function normalizeColorScheme(raw: string | null): DesktopThemeSnapshot['colorSc
   return 'default'
 }
 
+/**
+ * Reads a theme's palette. The theme name is only a hint for the tone: the actual content
+ * colour decides (Mint "Darker" variants can pair light content with dark title bars).
+ */
+function loadThemeColors(
+  themeName: string,
+  schemeHint: 'light' | 'dark'
+): { scheme: 'light' | 'dark'; colors: DesktopThemeColors } {
+  let scheme = schemeHint
+  let colors = scheme === 'light' ? { ...FALLBACK_LIGHT_COLORS } : { ...FALLBACK_DARK_COLORS }
+  const cssPath = themeCssPath(themeName)
+  if (!cssPath) return { scheme, colors }
+  try {
+    const defs = parseDefineColors(readFileSync(cssPath, 'utf8'))
+    colors = colorsFromDefs(defs, scheme)
+    const luma = cssColorLuminance(colors.bg)
+    if (luma !== null) {
+      const actual: 'light' | 'dark' = luma < 0.5 ? 'dark' : 'light'
+      if (actual !== scheme) {
+        scheme = actual
+        colors = colorsFromDefs(defs, scheme)
+      }
+    }
+  } catch (err) {
+    console.warn('[desktopTheme] failed to read theme CSS:', err instanceof Error ? err.message : err)
+  }
+  return { scheme, colors }
+}
+
 export async function readDesktopTheme(
   preference: ThemePreference = 'desktop'
 ): Promise<DesktopThemeSnapshot> {
@@ -201,23 +232,9 @@ export async function readDesktopTheme(
   const colorScheme = normalizeColorScheme(colorSchemeRaw)
 
   const resolved = resolveThemeName(gtkTheme, preference, colorScheme)
-  const cssPath = themeCssPath(resolved.resolvedTheme)
-  let colors =
-    resolved.scheme === 'light' ? { ...FALLBACK_LIGHT_COLORS } : { ...FALLBACK_DARK_COLORS }
-
-  if (cssPath) {
-    try {
-      const css = readFileSync(cssPath, 'utf8')
-      // Prefer trailing define-color block (compiled themes append them)
-      const defs = parseDefineColors(css)
-      colors = colorsFromDefs(defs, resolved.scheme)
-    } catch (err) {
-      console.warn(
-        '[desktopTheme] failed to read theme CSS:',
-        err instanceof Error ? err.message : err
-      )
-    }
-  }
+  const primary = loadThemeColors(resolved.resolvedTheme, resolved.scheme)
+  const scheme = primary.scheme
+  let colors = primary.colors
 
   // Optional portal accent override (r,g,b)
   if (accentRgb && accentRgb.trim()) {
@@ -240,7 +257,7 @@ export async function readDesktopTheme(
     style: resolved.style,
     appearance: resolved.appearance,
     colorName: resolved.colorName,
-    scheme: resolved.scheme,
+    scheme,
     colors
   }
 }

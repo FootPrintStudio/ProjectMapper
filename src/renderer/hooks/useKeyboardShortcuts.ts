@@ -18,9 +18,10 @@ function isModKey(e: KeyboardEvent): boolean {
 
 export function useKeyboardShortcuts(): void {
   const setActiveTab = useProjectStore((s) => s.setActiveTab)
-  const selectedTaskId = useProjectStore((s) => s.selectedTaskId)
-  const selectTask = useProjectStore((s) => s.selectTask)
-  const removeTask = useProjectStore((s) => s.removeTask)
+  const selectedCardId = useProjectStore((s) => s.selectedCardId)
+  const selectCard = useProjectStore((s) => s.selectCard)
+  const removeCard = useProjectStore((s) => s.removeCard)
+  const addCard = useProjectStore((s) => s.addCard)
   const undo = useProjectStore((s) => s.undo)
   const openSearch = useSearchStore((s) => s.openSearch)
   const closeSearch = useSearchStore((s) => s.closeSearch)
@@ -52,22 +53,42 @@ export function useKeyboardShortcuts(): void {
         setActiveTab('roadmap')
         return
       }
-
       if (mod && e.key === '2') {
         e.preventDefault()
         setActiveTab('kanban')
         return
       }
-
-      if (mod && e.key.toLowerCase() === 'z' && !typing) {
+      if (mod && e.key === '3') {
         e.preventDefault()
-        undo()
+        setActiveTab('decks')
+        return
+      }
+      if (mod && e.key === '4') {
+        e.preventDefault()
+        setActiveTab('sequence')
+        return
+      }
+      if (mod && e.key === '5') {
+        e.preventDefault()
+        setActiveTab('card')
         return
       }
 
-      if (e.key === 'Escape' && !typing && selectedTaskId) {
+      if (mod && e.key.toLowerCase() === 't' && !typing) {
         e.preventDefault()
-        selectTask(null)
+        addCard({ cardType: 'task' })
+        return
+      }
+
+      if (mod && e.key.toLowerCase() === 'z' && !typing) {
+        e.preventDefault()
+        void undo()
+        return
+      }
+
+      if (e.key === 'Escape' && !typing && selectedCardId) {
+        e.preventDefault()
+        selectCard(null)
         return
       }
 
@@ -76,11 +97,11 @@ export function useKeyboardShortcuts(): void {
         !typing &&
         !mod &&
         !e.altKey &&
-        selectedTaskId
+        selectedCardId
       ) {
         e.preventDefault()
-        void requestConfirm('Delete this task?').then((ok) => {
-          if (ok) removeTask(selectedTaskId)
+        void requestConfirm('Delete this card?').then((ok) => {
+          if (ok) removeCard(selectedCardId)
         })
       }
     }
@@ -89,9 +110,10 @@ export function useKeyboardShortcuts(): void {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
     setActiveTab,
-    selectedTaskId,
-    selectTask,
-    removeTask,
+    selectedCardId,
+    selectCard,
+    removeCard,
+    addCard,
     undo,
     openSearch,
     closeSearch
